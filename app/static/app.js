@@ -1,6 +1,7 @@
 
 
 
+
 const chatForm = document.querySelector("#chat");
 const messageInput = document.querySelector("#message");
 const chatBox = document.querySelector("#conversation");
@@ -9,7 +10,6 @@ const newChatButton = document.querySelector("#new-chat");
 const sendButton = document.querySelector("#send");
 const menuToggle = document.querySelector("#menu-toggle");
 const sidebarBackdrop = document.querySelector("#sidebar-backdrop");
-
 const imageInput = document.querySelector("#image-input");
 const attachImageButton = document.querySelector("#attach-image");
 const imagePreview = document.querySelector("#image-preview");
@@ -17,9 +17,11 @@ const previewImage = document.querySelector("#preview-image");
 const removeImageButton = document.querySelector("#remove-image");
 
 const STORAGE_KEY = "alhaysah_saved_chats";
+const MAX_MEMORY_CHARS = 5000;
 
 let messages = [];
 let currentChatId = null;
+let currentMemory = "";
 let savedChats = [];
 let selectedImage = null;
 
@@ -109,6 +111,9 @@ function renderSavedChats() {
     openButton.addEventListener("click", () => {
       currentChatId = chat.id;
       messages = [...chat.messages];
+      currentMemory = typeof chat.memory === "string"
+        ? chat.memory.slice(0, MAX_MEMORY_CHARS)
+        : "";
 
       if (modelSelect && chat.model) {
         modelSelect.value = chat.model;
@@ -128,6 +133,7 @@ function renderSavedChats() {
       if (currentChatId === chat.id) {
         currentChatId = null;
         messages = [];
+        currentMemory = "";
         renderMessages();
       }
 
@@ -155,6 +161,7 @@ function saveCurrentChat() {
       ? firstMessage.content.slice(0, 35) || "محادثة بصورة"
       : "محادثة جديدة",
     messages,
+    memory: currentMemory.slice(0, MAX_MEMORY_CHARS),
     model: modelSelect?.value || "",
     updatedAt: Date.now()
   };
@@ -218,7 +225,9 @@ removeImageButton?.addEventListener("click", clearSelectedImage);
 newChatButton?.addEventListener("click", () => {
   currentChatId = null;
   messages = [];
+  currentMemory = "";
   messageInput.value = "";
+
   clearSelectedImage();
   renderMessages();
   setSidebar(false);
@@ -266,6 +275,7 @@ if (chatForm && messageInput && chatBox) {
             content: item.content
           })),
           imageData,
+          memory: currentMemory,
           model: modelSelect?.value || "@cf/zai-org/glm-4.7-flash"
         })
       });
@@ -288,6 +298,10 @@ if (chatForm && messageInput && chatBox) {
 
       if (!answer) {
         throw new Error(data.error || "لم يصل نص من النموذج.");
+      }
+
+      if (typeof data.memory === "string") {
+        currentMemory = data.memory.slice(0, MAX_MEMORY_CHARS);
       }
 
       loading.textContent = answer;
