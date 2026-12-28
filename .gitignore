@@ -1,1 +1,23 @@
-__pycache__/\n.env\n.venv/\n*.pyc\n
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Node.js
+node_modules/
+npm-debug.log*
+
+# Cloudflare
+.wrangler/
+
+# OS and editor
+.DS_Store
+.vscode/
+.idea/
