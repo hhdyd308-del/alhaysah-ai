@@ -7,13 +7,6 @@ export default {
       try {
         const body = await request.json();
 
-        if (!body.message || typeof body.message !== "string") {
-          return Response.json(
-            { error: "اكتب رسالتك أولاً" },
-            { status: 400 }
-          );
-        }
-
         const allowedModels = [
           "@cf/qwen/qwen3.8-27b",
           "@cf/google/gemma-4-26b-a4b-it",
@@ -24,16 +17,47 @@ export default {
           ? body.model
           : "@cf/qwen/qwen3.8-27b";
 
+        let conversation = [];
+
+        if (Array.isArray(body.messages)) {
+          conversation = body.messages
+            .filter(item =>
+              item &&
+              ["user", "assistant"].includes(item.role) &&
+              typeof item.content === "string"
+            )
+            .slice(-12)
+            .map(item => ({
+              role: item.role,
+              content: item.content.slice(0, 4000)
+            }));
+        } else if (
+          typeof body.message === "string" &&
+          body.message.trim()
+        ) {
+          conversation = [{
+            role: "user",
+            content: body.message.slice(0, 4000)
+          }];
+        }
+
+        if (
+          conversation.length === 0 ||
+          conversation[conversation.length - 1].role !== "user"
+        ) {
+          return Response.json(
+            { error: "اكتب رسالتك أولاً" },
+            { status: 400 }
+          );
+        }
+
         const result = await env.AI.run(model, {
           messages: [
             {
               role: "system",
-              content: "أنت مساعد ذكي تتحدث العربية بوضوح."
+              content: "أنت مساعد ذكي تتحدث العربية بوضوح، وتفهم سياق المحادثة السابقة وتجيب بناءً عليه."
             },
-            {
-              role: "user",
-              content: body.message
-            }
+            ...conversation
           ],
           max_tokens: 1024
         });
@@ -62,3 +86,4 @@ export default {
     return env.ASSETS.fetch(new Request(url, request));
   }
 };
+
