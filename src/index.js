@@ -1,4 +1,5 @@
 
+
 const DEFAULT_MODEL = "@cf/zai-org/glm-4.7-flash";
 const VISION_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const SUMMARY_MODEL = "@cf/zai-org/glm-4.7-flash";
@@ -13,9 +14,10 @@ const MAX_BODY_BYTES = 6_500_000;
 const MAX_IMAGE_CHARS = 5_600_000;
 const MAX_MESSAGE_CHARS = 8_000;
 const MAX_MEMORY_CHARS = 3_500;
-const MAX_MESSAGES = 80;
+const MAX_MESSAGES = 200;
 const MAX_CONVERSATION_CHARS = 48_000;
 const MAX_WINDOW_CHARS = 28_000;
+const MAX_WINDOW_MESSAGES = 60;
 const MAX_OUTPUT_TOKENS = 1_500;
 
 const SYSTEM_PROMPT = `
@@ -240,7 +242,10 @@ async function handleChat(request, env) {
     }, 400);
   }
 
-  if (Array.isArray(body.messages) && body.messages.length > MAX_MESSAGES) {
+  if (
+    Array.isArray(body.messages) &&
+    body.messages.length > MAX_MESSAGES
+  ) {
     return json({
       error: "المحادثة طويلة جدًا. ابدأ محادثة جديدة للمتابعة."
     }, 413);
@@ -302,7 +307,10 @@ async function handleChat(request, env) {
     }, 413);
   }
 
-  if (totalLength > MAX_WINDOW_CHARS) {
+  if (
+    conversation.length > MAX_WINDOW_MESSAGES ||
+    totalLength > MAX_WINDOW_CHARS
+  ) {
     const updatedMemory = await createMemory(
       conversation,
       memory,
@@ -410,5 +418,3 @@ export default {
     return env.ASSETS.fetch(new Request(url, request));
   }
 };
-
-
