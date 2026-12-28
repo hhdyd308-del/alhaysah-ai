@@ -1,10 +1,4 @@
 
-
-
-
-
-
-
 const DEFAULT_MODEL = "@cf/zai-org/glm-4.7-flash";
 const VISION_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const SUMMARY_MODEL = "@cf/zai-org/glm-4.7-flash";
@@ -29,22 +23,21 @@ const SYSTEM_PROMPT = `
 أسلوبك:
 - أجب بلغة المستخدم.
 - كن واضحًا ومباشرًا ودقيقًا.
-- افهم سياق المحادثة ولا تكرر الأسئلة دون حاجة.
-- اشرح المواضيع التقنية والعلمية والتاريخية بالتفصيل عند الطلب.
+- افهم سياق المحادثة وحافظ على ترابط الإجابات.
+- اشرح المواضيع التقنية والعلمية والتاريخية عند الطلب.
 - لا تخترع مصادر أو معلومات.
 - وضّح عندما تكون غير متأكد.
 
 تحليل الصور:
 - افحص محتويات الصورة بعناية.
 - صف العناصر والتفاصيل والكتابات الظاهرة.
-- حاول تحديد الشخصيات الخيالية من الأفلام والألعاب والأنمي.
-- لا تؤكد هوية شخص حقيقي اعتمادًا على وجهه في الصورة.
-- ميّز بين الحقائق والاستنتاجات.
+- تعرّف على الشخصيات الخيالية من الأفلام والألعاب والأنمي عندما تتوفر أدلة كافية.
+- لا تحدد هوية شخص حقيقي اعتمادًا على وجهه في الصورة.
+- ميّز بين ما تراه فعلًا وما تستنتجه.
 - لا تخمّن إذا كانت الصورة غير واضحة.
 
 المحادثات:
-- حافظ على ترابط الإجابات.
-- استخدم الذاكرة المرسلة إليك عند توفرها.
+- استخدم سياق المحادثة والذاكرة المتاحة.
 - لا تدّعِ أنك شاهدت صورة أو ملفًا لم يصلك.
 `;
 
@@ -53,7 +46,8 @@ function json(data, status = 200) {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff"
     }
   });
 }
@@ -65,17 +59,20 @@ function getText(result) {
     return result.response;
   }
 
-  if (typeof result?.choices?.[0]?.message?.content === "string") {
-    return result.choices[0].message.content;
+  const messageContent =
+    result?.choices?.[0]?.message?.content;
+
+  if (typeof messageContent === "string") {
+    return messageContent;
   }
 
   if (typeof result?.choices?.[0]?.text === "string") {
     return result.choices[0].text;
   }
 
-  if (Array.isArray(result?.content)) {
-    return result.content
-      .map(item => typeof item === "string" ? item : item?.text || "")
+  if (Array.isArray(messageContent)) {
+    return messageContent
+      .map(item => item?.text || "")
       .join("");
   }
 
@@ -84,21 +81,20 @@ function getText(result) {
 
 function validImage(image) {
   if (typeof image !== "string") return false;
-
   if (image.length > MAX_IMAGE_CHARS) return false;
 
-  return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image);
+  return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(image);
 }
 
 async function applyRateLimit(request, env) {
   if (!env.CHAT_LIMITER) {
-    throw new Error("Rate limiter binding is missing.");
+    throw new Error("CHAT_LIMITER binding is missing");
   }
 
   const ip = request.headers.get("CF-Connecting-IP");
 
   if (!ip) {
-    throw new Error("Client address unavailable.");
+    throw new Error("Client address unavailable");
   }
 
   const result = await env.CHAT_LIMITER.limit({
@@ -114,6 +110,7 @@ function cleanMessages(messages) {
   return messages
     .filter(item =>
       item &&
+      typeof item === "object" &&
       ["user", "assistant"].includes(item.role) &&
       typeof item.content === "string"
     )
@@ -141,8 +138,8 @@ async function createMemory(messages, env) {
           role: "system",
           content:
             "لخّص المحادثة السابقة بالعربية في نقاط قصيرة. " +
-            "احتفظ بالمعلومات المهمة والسياق والقرارات. " +
-            "لا تضف معلومات غير موجودة."
+            "احتفظ بالسياق والقرارات والمعلومات المهمة. " +
+            "لا تضف أي معلومات غير موجودة."
         },
         {
           role: "user",
@@ -175,6 +172,14 @@ async function handleChat(request, env) {
     }, 429);
   }
 
+  const contentType = request.headers.get("Content-Type") || "";
+
+  if (!contentType.toLowerCase().includes("application/json")) {
+    return json({
+      error: "نوع البيانات المرسلة غير مدعوم."
+    }, 415);
+  }
+
   const contentLength = Number(
     request.headers.get("Content-Length") || 0
   );
@@ -191,7 +196,9 @@ async function handleChat(request, env) {
   try {
     rawBody = await request.text();
 
-    if (new TextEncoder().encode(rawBody).length > MAX_BODY_BYTES) {
+    const actualSize = new TextEncoder().encode(rawBody).length;
+
+    if (actualSize > MAX_BODY_BYTES) {
       return json({
         error: "حجم الطلب كبير جدًا."
       }, 413);
@@ -199,6 +206,12 @@ async function handleChat(request, env) {
 
     body = JSON.parse(rawBody);
   } catch {
+    return json({
+      error: "بيانات الطلب غير صالحة."
+    }, 400);
+  }
+
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
     return json({
       error: "بيانات الطلب غير صالحة."
     }, 400);
@@ -236,7 +249,9 @@ async function handleChat(request, env) {
   }
 
   const requestedModel =
-    typeof body.model === "string" ? body.model : DEFAULT_MODEL;
+    typeof body.model === "string"
+      ? body.model
+      : DEFAULT_MODEL;
 
   const model = imageData
     ? VISION_MODEL
@@ -295,10 +310,7 @@ async function handleChat(request, env) {
         },
         ...conversation
       ],
-      max_tokens: MAX_OUTPUT_TOKENS,
-      chat_template_kwargs: {
-        enable_thinking: false
-      }
+      max_tokens: MAX_OUTPUT_TOKENS
     });
 
     const answer = getText(result).trim();
@@ -314,10 +326,9 @@ async function handleChat(request, env) {
       model
     });
 
-  } catch (error) {
+  } catch {
     return json({
-      error: "حدث خطأ أثناء تشغيل النموذج. حاول مرة أخرى.",
-      details: String(error?.message || error).slice(0, 250)
+      error: "حدث خطأ أثناء تشغيل النموذج. حاول مرة أخرى."
     }, 502);
   }
 }
@@ -338,6 +349,12 @@ export default {
 
     if (url.pathname === "/") {
       url.pathname = "/index.html";
+    }
+
+    if (!env.ASSETS) {
+      return json({
+        error: "خدمة الملفات غير متاحة."
+      }, 503);
     }
 
     return env.ASSETS.fetch(new Request(url, request));
