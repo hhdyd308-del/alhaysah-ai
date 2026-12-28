@@ -2,6 +2,7 @@
 
 
 
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -32,8 +33,10 @@ export default {
           "@cf/zai-org/glm-4.7-flash"
         ];
 
+        // الصور تستخدم Gemma 4 تلقائياً
+        // المحادثات النصية تستخدم النموذج الذي اختاره المستخدم
         const model = imageData
-          ? "@cf/qwen/qwen3.8-27b"
+          ? "@cf/google/gemma-4-26b-a4b-it"
           : (allowedModels.includes(body.model)
               ? body.model
               : "@cf/zai-org/glm-4.7-flash");
