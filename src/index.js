@@ -1,4 +1,3 @@
-
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -15,7 +14,7 @@ export default {
 
         const model = allowedModels.includes(body.model)
           ? body.model
-          : "@cf/qwen/qwen3.8-27b";
+          : "@cf/zai-org/glm-4.7-flash";
 
         let conversation = [];
 
@@ -26,18 +25,15 @@ export default {
               ["user", "assistant"].includes(item.role) &&
               typeof item.content === "string"
             )
-            .slice(-12)
+            .slice(-6)
             .map(item => ({
               role: item.role,
-              content: item.content.slice(0, 4000)
+              content: item.content.slice(0, 3000)
             }));
-        } else if (
-          typeof body.message === "string" &&
-          body.message.trim()
-        ) {
+        } else if (typeof body.message === "string" && body.message.trim()) {
           conversation = [{
             role: "user",
-            content: body.message.slice(0, 4000)
+            content: body.message.slice(0, 3000)
           }];
         }
 
@@ -51,29 +47,30 @@ export default {
           );
         }
 
-        const result = await env.AI.run(model, {
+        const stream = await env.AI.run(model, {
           messages: [
             {
               role: "system",
-              content: "أنت مساعد ذكي تتحدث العربية بوضوح، وتفهم سياق المحادثة السابقة وتجيب بناءً عليه."
+              content: "أنت SwordGPT، مساعد ذكي. أجب بالعربية بوضوح واختصار، ووسّع الإجابة إذا طلب المستخدم ذلك."
             },
             ...conversation
           ],
-          max_tokens: 1024
+          max_tokens: 512,
+          stream: true
         });
 
-        const answer =
-          result.response ||
-          result.choices?.[0]?.message?.content ||
-          "النموذج لم يُرجع نصًا.";
-
-        return Response.json({ answer });
+        return new Response(stream, {
+          headers: {
+            "Content-Type": "text/event-stream; charset=utf-8",
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no"
+          }
+        });
 
       } catch (error) {
         return Response.json(
-          {
-            error: "خطأ من النموذج: " + String(error).slice(0, 300)
-          },
+          { error: "خطأ من النموذج: " + String(error).slice(0, 300) },
           { status: 500 }
         );
       }
@@ -86,4 +83,3 @@ export default {
     return env.ASSETS.fetch(new Request(url, request));
   }
 };
-
