@@ -1,5 +1,4 @@
 
-
 const chatForm = document.querySelector("#chat");
 const messageInput = document.querySelector("#message");
 const chatBox = document.querySelector("#conversation");
@@ -24,31 +23,22 @@ try {
 
 function setSidebar(open) {
   document.body.classList.toggle("sidebar-open", open);
-
   if (menuToggle) {
     menuToggle.setAttribute("aria-expanded", String(open));
   }
 }
 
-if (menuToggle) {
-  menuToggle.addEventListener("click", () => {
-    setSidebar(!document.body.classList.contains("sidebar-open"));
-  });
-}
+menuToggle?.addEventListener("click", () => {
+  setSidebar(!document.body.classList.contains("sidebar-open"));
+});
 
-if (sidebarBackdrop) {
-  sidebarBackdrop.addEventListener("click", () => {
-    setSidebar(false);
-  });
-}
+sidebarBackdrop?.addEventListener("click", () => setSidebar(false));
 
 function saveChats() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(savedChats));
-    return true;
   } catch {
-    alert("تعذر حفظ المحادثة. قد تكون مساحة التخزين ممتلئة.");
-    return false;
+    alert("تعذر حفظ المحادثة.");
   }
 }
 
@@ -56,17 +46,15 @@ function addMessage(text, className) {
   const div = document.createElement("div");
   div.className = className;
   div.textContent = text;
-
   chatBox.appendChild(div);
   chatBox.scrollTop = chatBox.scrollHeight;
-
   return div;
 }
 
 function renderMessages() {
   chatBox.innerHTML = "";
 
-  if (messages.length === 0) {
+  if (!messages.length) {
     const welcome = document.createElement("div");
     welcome.className = "welcome";
     welcome.textContent = "أهلًا بك! اكتب سؤالك وسأحاول مساعدتك.";
@@ -84,7 +72,6 @@ function renderMessages() {
 
 function renderSavedChats() {
   const list = document.querySelector("#saved-chat-list");
-
   if (!list) return;
 
   list.innerHTML = "";
@@ -114,9 +101,7 @@ function renderSavedChats() {
     deleteButton.textContent = "حذف";
 
     deleteButton.addEventListener("click", () => {
-      savedChats = savedChats.filter(
-        item => item.id !== chat.id
-      );
+      savedChats = savedChats.filter(c => c.id !== chat.id);
 
       if (currentChatId === chat.id) {
         currentChatId = null;
@@ -128,108 +113,145 @@ function renderSavedChats() {
       renderSavedChats();
     });
 
-    item.appendChild(openButton);
-    item.appendChild(deleteButton);
+    item.append(openButton, deleteButton);
     list.appendChild(item);
   });
 }
 
 function saveCurrentChat() {
-  if (messages.length === 0) return;
+  if (!messages.length) return;
 
   if (!currentChatId) {
     currentChatId = String(Date.now());
   }
 
-  const firstMessage = messages.find(
-    item => item.role === "user"
-  );
+  const firstMessage = messages.find(m => m.role === "user");
 
   const chat = {
     id: currentChatId,
     title: firstMessage
       ? firstMessage.content.slice(0, 35)
       : "محادثة جديدة",
-    messages: messages,
-    model: modelSelect ? modelSelect.value : "",
+    messages,
+    model: modelSelect?.value || "",
     updatedAt: Date.now()
   };
 
-  const index = savedChats.findIndex(
-    item => item.id === currentChatId
-  );
+  const index = savedChats.findIndex(c => c.id === currentChatId);
 
-  if (index >= 0) {
-    savedChats[index] = chat;
-  } else {
-    savedChats.unshift(chat);
-  }
+  if (index >= 0) savedChats[index] = chat;
+  else savedChats.unshift(chat);
 
   saveChats();
   renderSavedChats();
 }
 
-if (newChatButton) {
-  newChatButton.addEventListener("click", () => {
-    currentChatId = null;
-    messages = [];
-    messageInput.value = "";
-
-    renderMessages();
-    setSidebar(false);
-    messageInput.focus();
-  });
-}
+newChatButton?.addEventListener("click", () => {
+  currentChatId = null;
+  messages = [];
+  messageInput.value = "";
+  renderMessages();
+  setSidebar(false);
+  messageInput.focus();
+});
 
 if (chatForm && messageInput && chatBox) {
   chatForm.addEventListener("submit", async event => {
     event.preventDefault();
 
     const message = messageInput.value.trim();
+    if (!message || sendButton?.disabled) return;
 
-    if (!message || (sendButton && sendButton.disabled)) {
-      return;
-    }
-
-    messages.push({
-      role: "user",
-      content: message
-    });
+    messages.push({ role: "user", content: message });
 
     addMessage(message, "user-message");
     messageInput.value = "";
 
-    const loading = addMessage(
-      "جاري التفكير...",
-      "ai-message"
-    );
+    const loading = addMessage("جاري التفكير...", "ai-message");
 
     if (sendButton) sendButton.disabled = true;
 
     try {
       const response = await fetch("/api/chat", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message,
           messages,
-          model: modelSelect
-            ? modelSelect.value
-            : "@cf/qwen/qwen3.8-27b"
+          model: modelSelect?.value || "@cf/zai-org/glm-4.7-flash"
         })
       });
 
-      const data = await response.json();
-
       if (!response.ok) {
-        throw new Error(data.error || "حدث خطأ");
+        let errorText = "حدث خطأ من النموذج.";
+        try {
+          const data = await response.json();
+          errorText = data.error || errorText;
+        } catch {}
+        throw new Error(errorText);
       }
 
-      const answer = data.answer || "لم يصل رد من النموذج.";
+      if (!response.body) {
+        throw new Error("المتصفح لا يدعم استقبال الرد.");
+      }
 
-      loading.textContent = answer;
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+
+      let buffer = "";
+      let answer = "";
+      let isFirstChunk = true;
+
+      loading.textContent = "";
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+
+          if (!trimmed.startsWith("data:")) continue;
+
+          const payload = trimmed.slice(5).trim();
+          if (!payload || payload === "[DONE]") continue;
+
+          try {
+            const data = JSON.parse(payload);
+
+            if (data.response) {
+              answer += data.response;
+            } else if (data.delta) {
+              answer += data.delta;
+            } else if (data.text) {
+              answer += data.text;
+            } else if (data.choices?.[0]?.delta?.content) {
+              answer += data.choices[0].delta.content;
+            }
+
+            if (answer) {
+              if (isFirstChunk) {
+                loading.textContent = "";
+                isFirstChunk = false;
+              }
+
+              loading.textContent = answer;
+              chatBox.scrollTop = chatBox.scrollHeight;
+            }
+          } catch {}
+        }
+      }
+
+      buffer += decoder.decode();
+
+      if (!answer) {
+        throw new Error("وصل رد فارغ من النموذج.");
+      }
 
       messages.push({
         role: "assistant",
@@ -245,6 +267,7 @@ if (chatForm && messageInput && chatBox) {
     } finally {
       if (sendButton) sendButton.disabled = false;
       chatBox.scrollTop = chatBox.scrollHeight;
+      messageInput.focus();
     }
   });
 }
