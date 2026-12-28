@@ -20,6 +20,7 @@ const MAX_IMAGE_SIZE = 4 * 1024 * 1024;
 const MAX_MESSAGE_CHARS = 8000;
 
 let messages = [];
+let contextMessages = [];
 let currentChatId = null;
 let currentMemory = "";
 let savedChats = [];
@@ -60,17 +61,29 @@ function setBusy(busy) {
   chatForm?.setAttribute("aria-busy", String(busy));
 }
 
+function cleanStoredMessages(items) {
+  if (!Array.isArray(items)) return [];
+
+  return items
+    .filter(item =>
+      item &&
+      ["user", "assistant"].includes(item.role) &&
+      typeof item.content === "string"
+    )
+    .map(item => ({
+      role: item.role,
+      content: item.content.slice(0, MAX_MESSAGE_CHARS),
+      hadImage: Boolean(item.hadImage || item.image)
+    }));
+}
+
 function saveChats() {
   const cleanChats = savedChats
     .slice(0, MAX_SAVED_CHATS)
     .map(chat => ({
       ...chat,
-      messages: (Array.isArray(chat.messages) ? chat.messages : [])
-        .map(item => ({
-          role: item.role,
-          content: typeof item.content === "string" ? item.content : "",
-          hadImage: Boolean(item.hadImage || item.image)
-        }))
+      messages: cleanStoredMessages(chat.messages),
+      contextMessages: cleanStoredMessages(chat.contextMessages)
     }));
 
   savedChats = cleanChats;
@@ -160,9 +173,14 @@ function renderSavedChats() {
       if (requestInProgress) return;
 
       currentChatId = chat.id;
-      messages = Array.isArray(chat.messages)
-        ? chat.messages.map(message => ({ ...message }))
-        : [];
+      messages = cleanStoredMessages(chat.messages);
+
+      contextMessages = Array.isArray(chat.contextMessages)
+        ? cleanStoredMessages(chat.contextMessages)
+        : messages.slice(-10).map(message => ({
+            role: message.role,
+            content: message.content
+          }));
 
       currentMemory = typeof chat.memory === "string"
         ? chat.memory.slice(0, MAX_MEMORY_CHARS)
@@ -190,6 +208,7 @@ function renderSavedChats() {
       if (currentChatId === chat.id) {
         currentChatId = null;
         messages = [];
+        contextMessages = [];
         currentMemory = "";
         renderMessages();
       }
@@ -218,12 +237,18 @@ function saveCurrentChat() {
     hadImage: Boolean(item.hadImage || item.image)
   }));
 
+  const savedContext = contextMessages.map(item => ({
+    role: item.role,
+    content: item.content
+  }));
+
   const chat = {
     id: currentChatId,
     title: firstMessage
       ? (firstMessage.content.slice(0, 35) || "محادثة بصورة")
       : "محادثة جديدة",
     messages: savedMessages,
+    contextMessages: savedContext,
     memory: currentMemory.slice(0, MAX_MEMORY_CHARS),
     model: modelSelect?.value || "",
     updatedAt: Date.now()
@@ -301,6 +326,7 @@ newChatButton?.addEventListener("click", () => {
 
   currentChatId = null;
   messages = [];
+  contextMessages = [];
   currentMemory = "";
 
   if (messageInput) messageInput.value = "";
@@ -328,10 +354,17 @@ if (chatForm && messageInput && chatBox) {
       return;
     }
 
-    messages.push({
+    const userMessage = {
       role: "user",
       content: message,
       image: imageData || null
+    };
+
+    messages.push(userMessage);
+
+    contextMessages.push({
+      role: "user",
+      content: message
     });
 
     addMessage(message, "user-message", imageData);
@@ -348,6 +381,11 @@ if (chatForm && messageInput && chatBox) {
     const timeout = setTimeout(() => controller.abort(), 120000);
 
     try {
+      const requestMessages = contextMessages.map(item => ({
+        role: item.role,
+        content: item.content
+      }));
+
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: {
@@ -355,10 +393,7 @@ if (chatForm && messageInput && chatBox) {
         },
         signal: controller.signal,
         body: JSON.stringify({
-          messages: messages.map(item => ({
-            role: item.role,
-            content: item.content
-          })),
+          messages: requestMessages,
           imageData,
           memory: currentMemory,
           model: modelSelect?.value || "@cf/zai-org/glm-4.7-flash"
@@ -393,12 +428,19 @@ if (chatForm && messageInput && chatBox) {
         currentMemory = data.memory.slice(0, MAX_MEMORY_CHARS);
       }
 
+      if (data.contextReset === true) {
+        contextMessages = requestMessages.slice(-6);
+      }
+
       loading.textContent = answer;
 
-      messages.push({
+      const assistantMessage = {
         role: "assistant",
         content: answer
-      });
+      };
+
+      messages.push(assistantMessage);
+      contextMessages.push(assistantMessage);
 
       saveCurrentChat();
 
@@ -422,3 +464,5 @@ if (chatForm && messageInput && chatBox) {
 
 renderSavedChats();
 renderMessages();
+
+
