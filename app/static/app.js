@@ -1,3 +1,4 @@
+
 const chatForm = document.querySelector("#chat");
 const messageInput = document.querySelector("#message");
 const chatBox = document.querySelector("#conversation");
@@ -13,17 +14,21 @@ const previewImage = document.querySelector("#preview-image");
 const removeImageButton = document.querySelector("#remove-image");
 
 const STORAGE_KEY = "alhaysah_saved_chats";
-const MAX_MEMORY_CHARS = 5000;
+const MAX_MEMORY_CHARS = 3500;
+const MAX_SAVED_CHATS = 25;
+const MAX_IMAGE_SIZE = 4 * 1024 * 1024;
+const MAX_MESSAGE_CHARS = 8000;
 
 let messages = [];
 let currentChatId = null;
 let currentMemory = "";
 let savedChats = [];
 let selectedImage = null;
+let requestInProgress = false;
 
 try {
-  savedChats = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-  if (!Array.isArray(savedChats)) savedChats = [];
+  const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+  savedChats = Array.isArray(stored) ? stored : [];
 } catch {
   savedChats = [];
 }
@@ -34,16 +39,57 @@ function setSidebar(open) {
 }
 
 menuToggle?.addEventListener("click", () => {
+  if (requestInProgress) return;
   setSidebar(!document.body.classList.contains("sidebar-open"));
 });
 
-sidebarBackdrop?.addEventListener("click", () => setSidebar(false));
+sidebarBackdrop?.addEventListener("click", () => {
+  if (!requestInProgress) setSidebar(false);
+});
+
+function setBusy(busy) {
+  requestInProgress = busy;
+
+  if (sendButton) sendButton.disabled = busy;
+  if (newChatButton) newChatButton.disabled = busy;
+  if (messageInput) messageInput.disabled = busy;
+  if (attachImageButton) attachImageButton.disabled = busy;
+  if (modelSelect) modelSelect.disabled = busy;
+  if (imageInput) imageInput.disabled = busy;
+
+  chatForm?.setAttribute("aria-busy", String(busy));
+}
 
 function saveChats() {
+  const cleanChats = savedChats
+    .slice(0, MAX_SAVED_CHATS)
+    .map(chat => ({
+      ...chat,
+      messages: (Array.isArray(chat.messages) ? chat.messages : [])
+        .map(item => ({
+          role: item.role,
+          content: typeof item.content === "string" ? item.content : "",
+          hadImage: Boolean(item.hadImage || item.image)
+        }))
+    }));
+
+  savedChats = cleanChats;
+
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(savedChats));
-  } catch {
-    console.error("تعذر حفظ المحادثة");
+    return true;
+  } catch (error) {
+    console.warn("Storage limit reached. Removing older chats.", error);
+
+    savedChats = savedChats.slice(0, 10);
+
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(savedChats));
+      return true;
+    } catch (secondError) {
+      console.error("Could not save chats:", secondError);
+      return false;
+    }
   }
 }
 
@@ -67,6 +113,7 @@ function addMessage(text, className, image = null) {
 
   chatBox.appendChild(div);
   chatBox.scrollTop = chatBox.scrollHeight;
+
   return div;
 }
 
@@ -82,8 +129,12 @@ function renderMessages() {
   }
 
   messages.forEach(item => {
+    const text = item.hadImage && !item.image
+      ? `${item.content || ""}\n[صورة مرفقة سابقًا، أعد إرسالها لتحليلها]`
+      : item.content;
+
     addMessage(
-      item.content,
+      text,
       item.role === "user" ? "user-message" : "ai-message",
       item.image || null
     );
@@ -103,10 +154,16 @@ function renderSavedChats() {
     const openButton = document.createElement("button");
     openButton.type = "button";
     openButton.textContent = chat.title || "محادثة جديدة";
+    openButton.disabled = requestInProgress;
 
     openButton.addEventListener("click", () => {
+      if (requestInProgress) return;
+
       currentChatId = chat.id;
-      messages = [...chat.messages];
+      messages = Array.isArray(chat.messages)
+        ? chat.messages.map(message => ({ ...message }))
+        : [];
+
       currentMemory = typeof chat.memory === "string"
         ? chat.memory.slice(0, MAX_MEMORY_CHARS)
         : "";
@@ -115,6 +172,7 @@ function renderSavedChats() {
         modelSelect.value = chat.model;
       }
 
+      clearSelectedImage();
       renderMessages();
       setSidebar(false);
     });
@@ -122,8 +180,11 @@ function renderSavedChats() {
     const deleteButton = document.createElement("button");
     deleteButton.type = "button";
     deleteButton.textContent = "حذف";
+    deleteButton.disabled = requestInProgress;
 
     deleteButton.addEventListener("click", () => {
+      if (requestInProgress) return;
+
       savedChats = savedChats.filter(c => c.id !== chat.id);
 
       if (currentChatId === chat.id) {
@@ -146,23 +207,29 @@ function saveCurrentChat() {
   if (!messages.length) return;
 
   if (!currentChatId) {
-    currentChatId = String(Date.now());
+    currentChatId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   }
 
-  const firstMessage = messages.find(m => m.role === "user");
+  const firstMessage = messages.find(item => item.role === "user");
+
+  const savedMessages = messages.map(item => ({
+    role: item.role,
+    content: item.content,
+    hadImage: Boolean(item.hadImage || item.image)
+  }));
 
   const chat = {
     id: currentChatId,
     title: firstMessage
-      ? firstMessage.content.slice(0, 35) || "محادثة بصورة"
+      ? (firstMessage.content.slice(0, 35) || "محادثة بصورة")
       : "محادثة جديدة",
-    messages,
+    messages: savedMessages,
     memory: currentMemory.slice(0, MAX_MEMORY_CHARS),
     model: modelSelect?.value || "",
     updatedAt: Date.now()
   };
 
-  const index = savedChats.findIndex(c => c.id === currentChatId);
+  const index = savedChats.findIndex(item => item.id === currentChatId);
 
   if (index >= 0) {
     savedChats[index] = chat;
@@ -170,19 +237,23 @@ function saveCurrentChat() {
     savedChats.unshift(chat);
   }
 
+  savedChats.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  savedChats = savedChats.slice(0, MAX_SAVED_CHATS);
+
   saveChats();
   renderSavedChats();
 }
 
 function clearSelectedImage() {
   selectedImage = null;
-  imageInput.value = "";
-  imagePreview.hidden = true;
-  previewImage.src = "";
+
+  if (imageInput) imageInput.value = "";
+  if (imagePreview) imagePreview.hidden = true;
+  if (previewImage) previewImage.src = "";
 }
 
 attachImageButton?.addEventListener("click", () => {
-  imageInput.click();
+  if (!requestInProgress) imageInput?.click();
 });
 
 imageInput?.addEventListener("change", () => {
@@ -195,7 +266,7 @@ imageInput?.addEventListener("change", () => {
     return;
   }
 
-  if (file.size > 4 * 1024 * 1024) {
+  if (file.size > MAX_IMAGE_SIZE) {
     alert("حجم الصورة كبير. الحد الأقصى 4 ميجابايت.");
     imageInput.value = "";
     return;
@@ -204,6 +275,11 @@ imageInput?.addEventListener("change", () => {
   const reader = new FileReader();
 
   reader.onload = () => {
+    if (typeof reader.result !== "string") {
+      alert("تعذر قراءة الصورة.");
+      return;
+    }
+
     selectedImage = reader.result;
     previewImage.src = selectedImage;
     imagePreview.hidden = false;
@@ -216,28 +292,41 @@ imageInput?.addEventListener("change", () => {
   reader.readAsDataURL(file);
 });
 
-removeImageButton?.addEventListener("click", clearSelectedImage);
+removeImageButton?.addEventListener("click", () => {
+  if (!requestInProgress) clearSelectedImage();
+});
 
 newChatButton?.addEventListener("click", () => {
+  if (requestInProgress) return;
+
   currentChatId = null;
   messages = [];
   currentMemory = "";
-  messageInput.value = "";
+
+  if (messageInput) messageInput.value = "";
 
   clearSelectedImage();
   renderMessages();
   setSidebar(false);
-  messageInput.focus();
+  messageInput?.focus();
 });
+
+if (messageInput) {
+  messageInput.maxLength = MAX_MESSAGE_CHARS;
+}
 
 if (chatForm && messageInput && chatBox) {
   chatForm.addEventListener("submit", async event => {
     event.preventDefault();
 
+    if (requestInProgress) return;
+
     const message = messageInput.value.trim();
     const imageData = selectedImage;
 
-    if ((!message && !imageData) || sendButton?.disabled) return;
+    if ((!message && !imageData) || message.length > MAX_MESSAGE_CHARS) {
+      return;
+    }
 
     messages.push({
       role: "user",
@@ -245,11 +334,7 @@ if (chatForm && messageInput && chatBox) {
       image: imageData || null
     });
 
-    addMessage(
-      message,
-      "user-message",
-      imageData
-    );
+    addMessage(message, "user-message", imageData);
 
     messageInput.value = "";
     clearSelectedImage();
@@ -257,7 +342,10 @@ if (chatForm && messageInput && chatBox) {
 
     const loading = addMessage("جاري التفكير...", "ai-message");
 
-    if (sendButton) sendButton.disabled = true;
+    setBusy(true);
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 120000);
 
     try {
       const response = await fetch("/api/chat", {
@@ -265,6 +353,7 @@ if (chatForm && messageInput && chatBox) {
         headers: {
           "Content-Type": "application/json"
         },
+        signal: controller.signal,
         body: JSON.stringify({
           messages: messages.map(item => ({
             role: item.role,
@@ -285,7 +374,11 @@ if (chatForm && messageInput && chatBox) {
       }
 
       if (!response.ok) {
-        throw new Error(data.error || "حدث خطأ من النموذج.");
+        throw new Error(
+          typeof data.error === "string"
+            ? data.error
+            : "حدث خطأ أثناء الاتصال بالنموذج."
+        );
       }
 
       const answer = typeof data.response === "string"
@@ -293,7 +386,7 @@ if (chatForm && messageInput && chatBox) {
         : "";
 
       if (!answer) {
-        throw new Error(data.error || "لم يصل نص من النموذج.");
+        throw new Error("لم يصل نص الرد من النموذج.");
       }
 
       if (typeof data.memory === "string") {
@@ -310,12 +403,17 @@ if (chatForm && messageInput && chatBox) {
       saveCurrentChat();
 
     } catch (error) {
-      loading.textContent = error.message;
+      loading.textContent = error.name === "AbortError"
+        ? "استغرق الطلب وقتًا طويلًا. حاول مرة أخرى."
+        : error.message || "تعذر الاتصال بالخادم.";
+
       console.error("SwordGPT error:", error);
       saveCurrentChat();
 
     } finally {
-      if (sendButton) sendButton.disabled = false;
+      clearTimeout(timeout);
+      setBusy(false);
+      renderSavedChats();
       chatBox.scrollTop = chatBox.scrollHeight;
       messageInput.focus();
     }
@@ -324,7 +422,3 @@ if (chatForm && messageInput && chatBox) {
 
 renderSavedChats();
 renderMessages();
-
-
-
-
