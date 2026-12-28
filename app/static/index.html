@@ -18,32 +18,37 @@
       </div>
     </header>
 
-    <select id="model">
-  <option value="@cf/qwen/qwen3.8-27b">Qwen 3.8 27B</option>
-  <option value="@cf/google/gemma-4-26b-a4b-it">Google Gemma 4 26B</option>
-  <option value="@cf/zai-org/glm-4.7-flash">GLM 4.7 Flash</option>
-</select>
+    <section class="panel">
       <label for="model">اختر النموذج</label>
       <select id="model">
-        <option value="qwen3:4b">Qwen3 4B</option>
-        <option value="deepseek-r1:7b">DeepSeek R1 7B</option>
-        <option value="gpt-oss:20b">gpt-oss 20B</option>
-        <option value="mistral:7b">Mistral 7B</option>
+        <option value="@cf/qwen/qwen3.8-27b">Qwen 3.8 27B</option>
+        <option value="@cf/google/gemma-4-26b-a4b-it">Google Gemma 4 26B</option>
+        <option value="@cf/zai-org/glm-4.7-flash">GLM 4.7 Flash</option>
       </select>
 
       <div id="conversation" class="conversation">
-        <div class="welcome">أهلًا بك! اكتب سؤالك وسأحاول مساعدتك.</div>
+        <div class="welcome">
+          أهلًا بك! اكتب سؤالك وسأحاول مساعدتك.
+        </div>
       </div>
 
       <form id="chat">
-        <textarea id="message" rows="3" placeholder="اكتب رسالتك هنا..." required></textarea>
+        <textarea
+          id="message"
+          rows="3"
+          placeholder="اكتب رسالتك هنا..."
+          required
+        ></textarea>
         <button id="send" type="submit">إرسال</button>
       </form>
 
-      <p class="hint">قد تختلف سرعة الرد حسب موارد السيرفر والنموذج المختار.</p>
+      <p class="hint">
+        قد تختلف سرعة الرد حسب موارد السيرفر والنموذج المختار.
+      </p>
     </section>
   </main>
 
   <script src="/app.js"></script>
 </body>
 </html>
+
