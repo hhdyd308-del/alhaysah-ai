@@ -5,7 +5,7 @@
   "compatibility_date": "2026-12-17",
   "assets": {
     "directory": "./app/static",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application"
   }
 }
-"not_found_handling": "single-page-application"
