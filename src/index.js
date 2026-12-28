@@ -28,7 +28,7 @@ if (url.pathname === "/api/chat" && request.method === "POST") {
       }
     );
     return Response.json({
-      answer: result.response || "لم يصل رد من النموذج."
+    answer: result.response || result.choices?.[0]?.message?.content || "النموذج لم يُرجع نصًا."
     });
   } catch (error) {
     return Response.json(
