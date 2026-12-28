@@ -1,5 +1,4 @@
 
-
 const chatForm = document.querySelector("#chat");
 const messageInput = document.querySelector("#message");
 const chatBox = document.querySelector("#conversation");
@@ -37,7 +36,7 @@ function saveChats() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(savedChats));
   } catch {
-    alert("تعذر حفظ المحادثة.");
+    console.error("تعذر حفظ المحادثة");
   }
 }
 
@@ -173,6 +172,9 @@ if (chatForm && messageInput && chatBox) {
     addMessage(message, "user-message");
     messageInput.value = "";
 
+    // حفظ رسالة المستخدم فورًا قبل الاتصال بالنموذج
+    saveCurrentChat();
+
     const loading = addMessage("جاري التفكير...", "ai-message");
 
     if (sendButton) sendButton.disabled = true;
@@ -184,7 +186,6 @@ if (chatForm && messageInput && chatBox) {
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          message,
           messages,
           model: modelSelect?.value || "@cf/zai-org/glm-4.7-flash"
         })
@@ -281,9 +282,8 @@ if (chatForm && messageInput && chatBox) {
       loading.textContent = error.message;
       console.error("SwordGPT error:", error);
 
-      if (messages[messages.length - 1]?.role === "user") {
-        messages.pop();
-      }
+      // لا نحذف رسالة المستخدم عند فشل النموذج
+      saveCurrentChat();
 
     } finally {
       if (sendButton) sendButton.disabled = false;
@@ -295,3 +295,5 @@ if (chatForm && messageInput && chatBox) {
 
 renderSavedChats();
 renderMessages();
+
+
