@@ -1,52 +1,71 @@
 
+
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#10131c">
+  <meta name="theme-color" content="#212121">
   <title>ذكاء اصطناعي للحيصه</title>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <main class="wrap">
-    <header>
-      <div class="logo">ذ</div>
-      <div>
-        <h1>ذكاء اصطناعي للحيصه</h1>
-        <p>مساعدك الذكي باللغة العربية</p>
-      </div>
-    </header>
+  <div class="app-layout">
 
-    <section class="panel">
-      <label for="model">اختر النموذج</label>
-      <select id="model">
-        <option value="@cf/qwen/qwen3.8-27b">Qwen 3.8 27B</option>
-        <option value="@cf/google/gemma-4-26b-a4b-it">Google Gemma 4 26B</option>
-        <option value="@cf/zai-org/glm-4.7-flash">GLM 4.7 Flash</option>
-      </select>
-
-      <button id="new-chat" type="button">＋ محادثة جديدة</button>
-
-      <div id="conversation" class="conversation">
-        <div class="welcome">
-          أهلًا بك! اكتب سؤالك وسأحاول مساعدتك.
+    <aside class="sidebar">
+      <div class="sidebar-top">
+        <div class="brand">
+          <div class="logo">ذ</div>
+          <span>الحيصه AI</span>
         </div>
+
+        <button id="new-chat" class="new-chat" type="button">
+          <span>＋</span> محادثة جديدة
+        </button>
       </div>
 
-      <form id="chat">
-        <textarea id="message" rows="3"
-          placeholder="اكتب رسالتك هنا..." required></textarea>
-        <button id="send" type="submit">إرسال</button>
-      </form>
+      <section id="saved-chats" class="saved-chats">
+        <h3>المحادثات</h3>
+        <div id="saved-chat-list"></div>
+      </section>
 
-      <p class="hint">
-        قد تختلف سرعة الرد حسب موارد السيرفر والنموذج المختار.
-      </p>
-    </section>
-  </main>
+      <div class="sidebar-footer">
+        ذكاء اصطناعي للحيصه
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <div class="mobile-brand">الحيصه AI</div>
+        <select id="model" aria-label="اختر النموذج">
+          <option value="@cf/qwen/qwen3.8-27b">Qwen 3.8 27B</option>
+          <option value="@cf/google/gemma-4-26b-a4b-it">Google Gemma 4 26B</option>
+          <option value="@cf/zai-org/glm-4.7-flash">GLM 4.7 Flash</option>
+        </select>
+      </header>
+
+      <section class="chat-area">
+        <div id="conversation" class="conversation">
+          <div class="welcome">
+            <h1>وش في بالك اليوم؟</h1>
+            <p>اسألني أي شيء، وأنا هنا لمساعدتك.</p>
+          </div>
+        </div>
+
+        <div class="composer-wrap">
+          <form id="chat" class="composer">
+            <textarea id="message" rows="1"
+              placeholder="اسأل الحيصه AI..."
+              required></textarea>
+            <button id="send" type="submit" aria-label="إرسال">↑</button>
+          </form>
+          <p class="hint">قد تكون إجابات الذكاء الاصطناعي غير دقيقة أحيانًا.</p>
+        </div>
+      </section>
+    </main>
+
+  </div>
 
   <script src="/app.js"></script>
 </body>
 </html>
-
