@@ -1,4 +1,5 @@
 
+
 const chatForm = document.querySelector("#chat");
 const messageInput = document.querySelector("#message");
 const chatBox = document.querySelector("#conversation");
@@ -172,7 +173,6 @@ if (chatForm && messageInput && chatBox) {
     addMessage(message, "user-message");
     messageInput.value = "";
 
-    // حفظ رسالة المستخدم فورًا قبل الاتصال بالنموذج
     saveCurrentChat();
 
     const loading = addMessage("جاري التفكير...", "ai-message");
@@ -191,85 +191,27 @@ if (chatForm && messageInput && chatBox) {
         })
       });
 
+      let data;
+
+      try {
+        data = await response.json();
+      } catch {
+        throw new Error("تعذر قراءة رد الخادم.");
+      }
+
       if (!response.ok) {
-        let errorText = "حدث خطأ من النموذج.";
-
-        try {
-          const data = await response.json();
-          errorText = data.error || errorText;
-        } catch {}
-
-        throw new Error(errorText);
+        throw new Error(data.error || "حدث خطأ من النموذج.");
       }
 
-      if (!response.body) {
-        throw new Error("المتصفح لا يدعم استقبال الرد.");
+      const answer = typeof data.response === "string"
+        ? data.response.trim()
+        : "";
+
+      if (!answer) {
+        throw new Error(data.error || "لم يصل نص من النموذج.");
       }
 
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-
-      let buffer = "";
-      let answer = "";
-
-      loading.textContent = "";
-
-      function processLine(line) {
-        const trimmed = line.trim();
-
-        if (!trimmed.startsWith("data:")) return;
-
-        const payload = trimmed.slice(5).trim();
-
-        if (!payload || payload === "[DONE]") return;
-
-        try {
-          const data = JSON.parse(payload);
-
-          if (typeof data.response === "string") {
-            answer += data.response;
-          } else if (typeof data.delta === "string") {
-            answer += data.delta;
-          } else if (typeof data.text === "string") {
-            answer += data.text;
-          } else if (
-            typeof data.choices?.[0]?.delta?.content === "string"
-          ) {
-            answer += data.choices[0].delta.content;
-          }
-
-          loading.textContent = answer;
-          chatBox.scrollTop = chatBox.scrollHeight;
-
-        } catch (error) {
-          console.error("تعذر تحليل جزء من الرد:", error);
-        }
-      }
-
-      while (true) {
-        const { value, done } = await reader.read();
-
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-
-        const lines = buffer.split(/\r?\n/);
-        buffer = lines.pop() || "";
-
-        for (const line of lines) {
-          processLine(line);
-        }
-      }
-
-      buffer += decoder.decode();
-
-      if (buffer.trim()) {
-        processLine(buffer);
-      }
-
-      if (!answer.trim()) {
-        throw new Error("لم يصل نص من النموذج. جرّب مرة أخرى.");
-      }
+      loading.textContent = answer;
 
       messages.push({
         role: "assistant",
@@ -281,8 +223,6 @@ if (chatForm && messageInput && chatBox) {
     } catch (error) {
       loading.textContent = error.message;
       console.error("SwordGPT error:", error);
-
-      // لا نحذف رسالة المستخدم عند فشل النموذج
       saveCurrentChat();
 
     } finally {
@@ -295,5 +235,3 @@ if (chatForm && messageInput && chatBox) {
 
 renderSavedChats();
 renderMessages();
-
-
