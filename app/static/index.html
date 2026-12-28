@@ -26,6 +26,8 @@
         <option value="@cf/zai-org/glm-4.7-flash">GLM 4.7 Flash</option>
       </select>
 
+      <button id="new-chat" type="button">＋ محادثة جديدة</button>
+
       <div id="conversation" class="conversation">
         <div class="welcome">
           أهلًا بك! اكتب سؤالك وسأحاول مساعدتك.
@@ -33,12 +35,8 @@
       </div>
 
       <form id="chat">
-        <textarea
-          id="message"
-          rows="3"
-          placeholder="اكتب رسالتك هنا..."
-          required
-        ></textarea>
+        <textarea id="message" rows="3"
+          placeholder="اكتب رسالتك هنا..." required></textarea>
         <button id="send" type="submit">إرسال</button>
       </form>
 
