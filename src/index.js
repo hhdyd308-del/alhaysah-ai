@@ -1,4 +1,5 @@
 
+
 const DEFAULT_MODEL = "@cf/zai-org/glm-4.7-flash";
 const VISION_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const SUMMARY_MODEL = "@cf/zai-org/glm-4.7-flash";
@@ -283,6 +284,7 @@ async function handleChat(request, env) {
       : DEFAULT_MODEL;
 
   let memory = cleanMemory(body.memory);
+  let contextReset = false;
 
   const totalLength = conversation.reduce(
     (sum, item) => sum + item.content.length,
@@ -290,6 +292,8 @@ async function handleChat(request, env) {
   );
 
   if (totalLength > MAX_WINDOW_CHARS) {
+    contextReset = true;
+
     memory = await createMemory(
       conversation,
       memory,
@@ -351,7 +355,8 @@ ${memory}
     return json({
       response: answer,
       model,
-      memory
+      memory,
+      contextReset
     });
 
   } catch {
