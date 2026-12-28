@@ -3,14 +3,42 @@
 
 
 
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
+    // طلب تفعيل ترخيص Llama المؤقت
+    if (
+      url.pathname === "/__accept-llama-license" &&
+      request.method === "POST"
+    ) {
+      try {
+        const result = await env.AI.run(
+          "@cf/meta/llama-3.2-11b-vision-instruct",
+          { prompt: "agree" }
+        );
+
+        return Response.json({
+          success: true,
+          message: "Llama license request completed",
+          result
+        });
+      } catch (error) {
+        return Response.json({
+          success: false,
+          error: String(error?.message || error)
+        }, { status: 500 });
+      }
+    }
+
     if (url.pathname === "/api/chat" && request.method === "POST") {
       try {
         const body = await request.json();
-        const incoming = Array.isArray(body.messages) ? body.messages : [];
+        const incoming = Array.isArray(body.messages)
+          ? body.messages
+          : [];
+
         const last = incoming[incoming.length - 1];
 
         const imageData = typeof body.imageData === "string"
@@ -33,13 +61,13 @@ export default {
           "@cf/zai-org/glm-4.7-flash"
         ];
 
-        // الصور تستخدم Gemma 4 تلقائياً
-        // المحادثات النصية تستخدم النموذج الذي اختاره المستخدم
         const model = imageData
           ? "@cf/google/gemma-4-26b-a4b-it"
-          : (allowedModels.includes(body.model)
-              ? body.model
-              : "@cf/zai-org/glm-4.7-flash");
+          : (
+              allowedModels.includes(body.model)
+                ? body.model
+                : "@cf/zai-org/glm-4.7-flash"
+            );
 
         const conversation = incoming
           .filter(item =>
@@ -67,7 +95,8 @@ export default {
           conversation[conversation.length - 1].content = [
             {
               type: "text",
-              text: last?.content || "حلّل هذه الصورة واشرح ما تراه."
+              text: last?.content ||
+                "حلّل هذه الصورة واشرح ما تراه."
             },
             {
               type: "image_url",
