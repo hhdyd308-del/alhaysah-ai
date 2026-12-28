@@ -6,7 +6,28 @@ const modelSelect = document.querySelector("#model");
 const newChatButton = document.querySelector("#new-chat");
 const sendButton = document.querySelector("#send");
 
+const STORAGE_KEY = "alhaysah_saved_chats";
+
 let messages = [];
+let currentChatId = null;
+let savedChats = [];
+
+try {
+  savedChats = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+  if (!Array.isArray(savedChats)) savedChats = [];
+} catch {
+  savedChats = [];
+}
+
+function saveChats() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(savedChats));
+    return true;
+  } catch {
+    alert("تعذر حفظ المحادثة. قد تكون مساحة التخزين ممتلئة.");
+    return false;
+  }
+}
 
 function addMessage(text, className) {
   const div = document.createElement("div");
@@ -17,39 +38,136 @@ function addMessage(text, className) {
   return div;
 }
 
+function renderMessages() {
+  chatBox.innerHTML = "";
+
+  if (messages.length === 0) {
+    const welcome = document.createElement("div");
+    welcome.className = "welcome";
+    welcome.textContent = "أهلًا بك! اكتب سؤالك وسأحاول مساعدتك.";
+    chatBox.appendChild(welcome);
+    return;
+  }
+
+  messages.forEach(item => {
+    addMessage(
+      item.content,
+      item.role === "user" ? "user-message" : "ai-message"
+    );
+  });
+}
+
+function renderSavedChats() {
+  let section = document.querySelector("#saved-chats");
+
+  if (!section) {
+    section = document.createElement("section");
+    section.id = "saved-chats";
+    section.innerHTML = `
+      <h3>المحادثات المحفوظة</h3>
+      <div id="saved-chat-list"></div>
+    `;
+    chatBox.parentNode.insertBefore(section, chatBox);
+  }
+
+  const list = section.querySelector("#saved-chat-list");
+  list.innerHTML = "";
+
+  savedChats.forEach(chat => {
+    const item = document.createElement("div");
+    item.className = "saved-chat-item";
+
+    const openButton = document.createElement("button");
+    openButton.type = "button";
+    openButton.textContent = chat.title || "محادثة جديدة";
+    openButton.addEventListener("click", () => {
+      currentChatId = chat.id;
+      messages = [...chat.messages];
+      if (modelSelect && chat.model) {
+        modelSelect.value = chat.model;
+      }
+      renderMessages();
+    });
+
+    const deleteButton = document.createElement("button");
+    deleteButton.type = "button";
+    deleteButton.textContent = "حذف";
+    deleteButton.addEventListener("click", () => {
+      savedChats = savedChats.filter(item => item.id !== chat.id);
+
+      if (currentChatId === chat.id) {
+        currentChatId = null;
+        messages = [];
+        renderMessages();
+      }
+
+      saveChats();
+      renderSavedChats();
+    });
+
+    item.appendChild(openButton);
+    item.appendChild(deleteButton);
+    list.appendChild(item);
+  });
+}
+
+function saveCurrentChat() {
+  if (messages.length === 0) return;
+
+  if (!currentChatId) {
+    currentChatId = String(Date.now());
+  }
+
+  const firstMessage = messages.find(item => item.role === "user");
+
+  const chat = {
+    id: currentChatId,
+    title: firstMessage
+      ? firstMessage.content.slice(0, 35)
+      : "محادثة جديدة",
+    messages: messages,
+    model: modelSelect ? modelSelect.value : "",
+    updatedAt: Date.now()
+  };
+
+  const index = savedChats.findIndex(item => item.id === currentChatId);
+
+  if (index >= 0) {
+    savedChats[index] = chat;
+  } else {
+    savedChats.unshift(chat);
+  }
+
+  saveChats();
+  renderSavedChats();
+}
+
 if (newChatButton) {
   newChatButton.addEventListener("click", () => {
+    currentChatId = null;
     messages = [];
-    chatBox.innerHTML = `
-      <div class="welcome">
-        أهلًا بك! اكتب سؤالك وسأحاول مساعدتك.
-      </div>
-    `;
     messageInput.value = "";
+    renderMessages();
     messageInput.focus();
   });
 }
 
 if (chatForm && messageInput && chatBox) {
-  chatForm.addEventListener("submit", async (event) => {
+  chatForm.addEventListener("submit", async event => {
     event.preventDefault();
 
     const message = messageInput.value.trim();
-    if (!message) return;
-
-    addMessage(message, "user-message");
+    if (!message || (sendButton && sendButton.disabled)) return;
 
     messages.push({
       role: "user",
       content: message
     });
 
+    addMessage(message, "user-message");
     messageInput.value = "";
 
-    const loading = addMessage(
-      "جاري التفكير...",
-      "ai-message"
-    );
+    const loading = addMessage("جاري التفكير...", "ai-message");
 
     if (sendButton) sendButton.disabled = true;
 
@@ -75,13 +193,14 @@ if (chatForm && messageInput && chatBox) {
       }
 
       const answer = data.answer || "لم يصل رد من النموذج.";
-
       loading.textContent = answer;
 
       messages.push({
         role: "assistant",
         content: answer
       });
+
+      saveCurrentChat();
 
     } catch (error) {
       loading.textContent = error.message;
@@ -92,4 +211,7 @@ if (chatForm && messageInput && chatBox) {
     }
   });
 }
+
+renderSavedChats();
+renderMessages();
 
