@@ -273,7 +273,7 @@ body.sidebar-open .sidebar-backdrop {
   line-height: 1.8;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 15px;
+  font-size: 17px;
 }
 
 .user-message {
@@ -375,6 +375,6 @@ body.sidebar-open .sidebar-backdrop {
   .user-message,
   .ai-message {
     max-width: 95%;
-    font-size: 14px;
+    font-size: 16px;
   }
 }
