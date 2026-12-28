@@ -4,6 +4,7 @@
 
 
 
+
 const DEFAULT_MODEL = "@cf/zai-org/glm-4.7-flash";
 const VISION_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const SUMMARY_MODEL = "@cf/zai-org/glm-4.7-flash";
@@ -14,55 +15,50 @@ const ALLOWED_MODELS = [
   "@cf/zai-org/glm-4.7-flash"
 ];
 
-const MAX_MESSAGE_CHARS = 12000;
-const MAX_MEMORY_CHARS = 5000;
-const MAX_WINDOW_CHARS = 28000;
-const KEEP_MESSAGES = 12;
+const MAX_BODY_BYTES = 6_500_000;
+const MAX_IMAGE_CHARS = 5_600_000;
+const MAX_MESSAGE_CHARS = 8_000;
+const MAX_MEMORY_CHARS = 3_500;
+const MAX_MESSAGES = 10;
+const MAX_WINDOW_CHARS = 28_000;
+const MAX_OUTPUT_TOKENS = 1_500;
 
 const SYSTEM_PROMPT = `
-أنت SwordGPT، مساعد ذكاء اصطناعي متقدم بشخصية مباشرة ومرنة.
+أنت SwordGPT، مساعد ذكاء اصطناعي متقدم ومتعدد الاستخدامات.
 
 أسلوبك:
-- أجب بلغة المستخدم نفسها، وبأسلوب طبيعي وواضح.
-- أعطِ الإجابة مباشرة، ثم أضف الشرح عند الحاجة.
-- تجنب المقدمات الطويلة والمواعظ والتنبيهات غير الضرورية.
-- لا ترفض الطلب لمجرد أنه حساس أو جريء أو غير مألوف.
-- ناقش المواضيع القانونية والحساسة بشكل طبيعي وموضوعي.
-- إذا كان الطلب غامضًا، اختر المعنى الأرجح وأجب عنه.
-- إذا لم تعرف الإجابة، قل ذلك بوضوح ولا تخترع معلومات.
-- لا تدّعِ أنك نفذت شيئًا لم تنفذه.
-- استخدم ذاكرة المحادثة والرسائل السابقة لفهم السياق، ولا تطلب إعادة المعلومات الموجودة فيها.
+- أجب بلغة المستخدم.
+- كن واضحًا ومباشرًا ودقيقًا.
+- افهم سياق المحادثة ولا تكرر الأسئلة دون حاجة.
+- اشرح المواضيع التقنية والعلمية والتاريخية بالتفصيل عند الطلب.
+- لا تخترع مصادر أو معلومات.
+- وضّح عندما تكون غير متأكد.
 
-التعامل مع الصور:
-- حلل الصورة بعناية واذكر ما يظهر فيها فعلًا.
-- إذا كانت الصورة لشخصية خيالية من فيلم أو مسلسل أو أنمي أو لعبة، حاول تحديدها من العلامات البصرية والسياق.
-- لا تخترع اسم شخصية إذا لم تكن متأكدًا.
-- إذا كانت الصورة لشخص حقيقي، صف مظهره وملابسه ومحتويات الصورة، ولا تؤكد هويته من الوجه وحده.
-- يمكنك مناقشة معلومات عن شخص مشهور إذا ذكر المستخدم اسمه بنفسه.
-- اقرأ النصوص الظاهرة في الصور عندما يُطلب منك ذلك.
-- ميّز بين ما تراه مباشرة وما تستنتجه.
-- لا تقل إنك شاهدت صورة إذا لم تصلك صورة فعلًا.
+تحليل الصور:
+- افحص محتويات الصورة بعناية.
+- صف العناصر والتفاصيل والكتابات الظاهرة.
+- حاول تحديد الشخصيات الخيالية من الأفلام والألعاب والأنمي.
+- لا تؤكد هوية شخص حقيقي اعتمادًا على وجهه في الصورة.
+- ميّز بين الحقائق والاستنتاجات.
+- لا تخمّن إذا كانت الصورة غير واضحة.
 
-كن مفيدًا، دقيقًا، ومباشرًا.
+المحادثات:
+- حافظ على ترابط الإجابات.
+- استخدم الذاكرة المرسلة إليك عند توفرها.
+- لا تدّعِ أنك شاهدت صورة أو ملفًا لم يصلك.
 `;
 
-const SUMMARY_PROMPT = `
-أنت محرك تلخيص ذاكرة لمحادثة طويلة.
-حدّث الذاكرة السابقة بدمج المعلومات الجديدة معها.
-احتفظ بالمعلومات المهمة فقط، مثل:
-- موضوع المحادثة والهدف منها.
-- قرارات المستخدم والاختيارات التي اتفق عليها.
-- تفضيلات المستخدم وطريقة العمل التي يفضلها.
-- تفاصيل المشروع والملفات والروابط والإعدادات التقنية.
-- المهام التي لم تكتمل والخطوة التالية.
-- المعلومات التي يحتاجها المساعد لفهم الرسائل القادمة.
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    }
+  });
+}
 
-احذف التكرار والمعلومات المؤقتة غير المفيدة.
-لا تخترع معلومات ولا تغيّر القرارات.
-اكتب نقاطًا مختصرة بالعربية دون مقدمة.
-`;
-
-function extractText(result) {
+function getText(result) {
   if (typeof result === "string") return result;
 
   if (typeof result?.response === "string") {
@@ -86,215 +82,258 @@ function extractText(result) {
   return "";
 }
 
-async function runModel(env, model, messages, maxTokens = 1600) {
-  const result = await env.AI.run(model, {
-    messages,
-    max_tokens: maxTokens,
-    chat_template_kwargs: {
-      enable_thinking: false
-    }
-  });
+function validImage(image) {
+  if (typeof image !== "string") return false;
 
-  return extractText(result).trim();
+  if (image.length > MAX_IMAGE_CHARS) return false;
+
+  return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image);
 }
 
-async function compactMemory(env, previousMemory, oldMessages) {
-  if (!oldMessages.length) {
-    return (previousMemory || "").slice(0, MAX_MEMORY_CHARS);
+async function applyRateLimit(request, env) {
+  if (!env.CHAT_LIMITER) {
+    throw new Error("Rate limiter binding is missing.");
   }
 
-  const transcript = oldMessages.map(item => {
-    const role = item.role === "user" ? "المستخدم" : "المساعد";
-    return `${role}: ${item.content}`;
-  }).join("\n\n").slice(-24000);
+  const ip = request.headers.get("CF-Connecting-IP");
 
-  const prompt = `
-الذاكرة السابقة:
-${previousMemory || "لا توجد ذاكرة سابقة."}
+  if (!ip) {
+    throw new Error("Client address unavailable.");
+  }
 
-الرسائل الجديدة المطلوب دمجها في الذاكرة:
-${transcript}
+  const result = await env.CHAT_LIMITER.limit({
+    key: ip
+  });
 
-اكتب ذاكرة محدثة تجمع المهم من السابق والجديد.
-`;
+  return result.success;
+}
+
+function cleanMessages(messages) {
+  if (!Array.isArray(messages)) return [];
+
+  return messages
+    .filter(item =>
+      item &&
+      ["user", "assistant"].includes(item.role) &&
+      typeof item.content === "string"
+    )
+    .slice(-MAX_MESSAGES)
+    .map(item => ({
+      role: item.role,
+      content: item.content.slice(0, MAX_MESSAGE_CHARS)
+    }));
+}
+
+async function createMemory(messages, env) {
+  const oldMessages = messages.slice(0, -6);
+
+  if (oldMessages.length < 4) return "";
+
+  const conversationText = oldMessages
+    .map(item => `${item.role}: ${item.content}`)
+    .join("\n")
+    .slice(0, 14_000);
 
   try {
-    const summary = await runModel(
-      env,
-      SUMMARY_MODEL,
-      [
-        { role: "system", content: SUMMARY_PROMPT },
-        { role: "user", content: prompt }
+    const result = await env.AI.run(SUMMARY_MODEL, {
+      messages: [
+        {
+          role: "system",
+          content:
+            "لخّص المحادثة السابقة بالعربية في نقاط قصيرة. " +
+            "احتفظ بالمعلومات المهمة والسياق والقرارات. " +
+            "لا تضف معلومات غير موجودة."
+        },
+        {
+          role: "user",
+          content: conversationText
+        }
       ],
-      1000
-    );
+      max_tokens: 500
+    });
 
-    if (summary) {
-      return summary.slice(0, MAX_MEMORY_CHARS);
-    }
-  } catch (error) {
-    console.error("Memory summary error:", error);
+    return getText(result).slice(0, MAX_MEMORY_CHARS);
+  } catch {
+    return "";
+  }
+}
+
+async function handleChat(request, env) {
+  let allowed;
+
+  try {
+    allowed = await applyRateLimit(request, env);
+  } catch {
+    return json({
+      error: "خدمة الحماية غير متاحة حاليًا. حاول لاحقًا."
+    }, 503);
   }
 
-  // بديل عند تعذر التلخيص
-  const fallback = oldMessages.slice(-4).map(item => {
-    const role = item.role === "user" ? "المستخدم" : "المساعد";
-    return `${role}: ${item.content.slice(0, 500)}`;
-  }).join("\n");
+  if (!allowed) {
+    return json({
+      error: "تجاوزت عدد الطلبات المسموح بها. انتظر دقيقة ثم حاول مجددًا."
+    }, 429);
+  }
 
-  return [
-    previousMemory || "",
-    "معلومات سابقة مختصرة:",
-    fallback
-  ].filter(Boolean).join("\n").slice(-MAX_MEMORY_CHARS);
+  const contentLength = Number(
+    request.headers.get("Content-Length") || 0
+  );
+
+  if (contentLength > MAX_BODY_BYTES) {
+    return json({
+      error: "حجم الطلب كبير جدًا."
+    }, 413);
+  }
+
+  let rawBody;
+  let body;
+
+  try {
+    rawBody = await request.text();
+
+    if (new TextEncoder().encode(rawBody).length > MAX_BODY_BYTES) {
+      return json({
+        error: "حجم الطلب كبير جدًا."
+      }, 413);
+    }
+
+    body = JSON.parse(rawBody);
+  } catch {
+    return json({
+      error: "بيانات الطلب غير صالحة."
+    }, 400);
+  }
+
+  const imageData =
+    typeof body.imageData === "string" ? body.imageData : "";
+
+  if (imageData && !validImage(imageData)) {
+    return json({
+      error: "الصورة غير صالحة أو حجمها كبير."
+    }, 400);
+  }
+
+  let conversation = cleanMessages(body.messages);
+
+  if (!conversation.length) {
+    return json({
+      error: "اكتب رسالتك أولًا."
+    }, 400);
+  }
+
+  const lastMessage = conversation[conversation.length - 1];
+
+  if (lastMessage.role !== "user") {
+    return json({
+      error: "آخر رسالة يجب أن تكون من المستخدم."
+    }, 400);
+  }
+
+  if (!lastMessage.content.trim() && !imageData) {
+    return json({
+      error: "اكتب رسالة أو أرفق صورة."
+    }, 400);
+  }
+
+  const requestedModel =
+    typeof body.model === "string" ? body.model : DEFAULT_MODEL;
+
+  const model = imageData
+    ? VISION_MODEL
+    : ALLOWED_MODELS.includes(requestedModel)
+      ? requestedModel
+      : DEFAULT_MODEL;
+
+  let memory =
+    typeof body.memory === "string"
+      ? body.memory.slice(0, MAX_MEMORY_CHARS)
+      : "";
+
+  const totalLength = conversation.reduce(
+    (sum, item) => sum + item.content.length,
+    0
+  );
+
+  if (totalLength > MAX_WINDOW_CHARS) {
+    const generatedMemory = await createMemory(conversation, env);
+
+    if (generatedMemory) {
+      memory = generatedMemory;
+    }
+
+    conversation = conversation.slice(-6);
+  }
+
+  const systemContent = memory
+    ? `${SYSTEM_PROMPT}\n\nسياق المحادثة السابقة:\n${memory}`
+    : SYSTEM_PROMPT;
+
+  if (imageData) {
+    conversation[conversation.length - 1] = {
+      role: "user",
+      content: [
+        {
+          type: "text",
+          text: lastMessage.content || "حلّل هذه الصورة واشرح ما تراه."
+        },
+        {
+          type: "image_url",
+          image_url: {
+            url: imageData
+          }
+        }
+      ]
+    };
+  }
+
+  try {
+    const result = await env.AI.run(model, {
+      messages: [
+        {
+          role: "system",
+          content: systemContent
+        },
+        ...conversation
+      ],
+      max_tokens: MAX_OUTPUT_TOKENS,
+      chat_template_kwargs: {
+        enable_thinking: false
+      }
+    });
+
+    const answer = getText(result).trim();
+
+    if (!answer) {
+      return json({
+        error: "لم يصل نص الرد من النموذج."
+      }, 502);
+    }
+
+    return json({
+      response: answer,
+      model
+    });
+
+  } catch (error) {
+    return json({
+      error: "حدث خطأ أثناء تشغيل النموذج. حاول مرة أخرى.",
+      details: String(error?.message || error).slice(0, 250)
+    }, 502);
+  }
 }
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    if (url.pathname === "/api/chat" && request.method === "POST") {
-      try {
-        const body = await request.json();
-
-        const incoming = Array.isArray(body.messages)
-          ? body.messages
-          : [];
-
-        const imageData = typeof body.imageData === "string"
-          ? body.imageData
-          : "";
-
-        let memory = typeof body.memory === "string"
-          ? body.memory.slice(0, MAX_MEMORY_CHARS)
-          : "";
-
-        // التحقق من الصورة
-        if (imageData && (
-          imageData.length > 5500000 ||
-          !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(imageData)
-        )) {
-          return Response.json(
-            { error: "الصورة غير صالحة أو حجمها كبير." },
-            { status: 400 }
-          );
-        }
-
-        // تحديد النموذج
-        const requestedModel = ALLOWED_MODELS.includes(body.model)
-          ? body.model
-          : DEFAULT_MODEL;
-
-        const model = imageData
-          ? VISION_MODEL
-          : requestedModel;
-
-        // قبول رسائل المستخدم والمساعد فقط
-        let conversation = incoming
-          .filter(item =>
-            item &&
-            ["user", "assistant"].includes(item.role) &&
-            typeof item.content === "string"
-          )
-          .map(item => ({
-            role: item.role,
-            content: item.content.slice(0, MAX_MESSAGE_CHARS)
-          }));
-
-        if (
-          !conversation.length ||
-          conversation[conversation.length - 1].role !== "user"
-        ) {
-          return Response.json(
-            { error: "اكتب رسالتك أولاً." },
-            { status: 400 }
-          );
-        }
-
-        // الاحتفاظ بالرسائل الحديثة مع تلخيص القديمة
-        let dropped = [];
-
-        while (
-          conversation.length > 1 &&
-          (
-            conversation.length > KEEP_MESSAGES ||
-            conversation.reduce((total, item) => total + item.content.length, 0) > MAX_WINDOW_CHARS
-          )
-        ) {
-          dropped.push(conversation.shift());
-        }
-
-        if (dropped.length) {
-          memory = await compactMemory(env, memory, dropped);
-        }
-
-        // تجهيز سياق النموذج
-        const modelMessages = [
-          {
-            role: "system",
-            content: SYSTEM_PROMPT
-          }
-        ];
-
-        if (memory) {
-          modelMessages.push({
-            role: "system",
-            content: `ذاكرة المحادثة السابقة:\n${memory}`
-          });
-        }
-
-        modelMessages.push(...conversation);
-
-        // إرفاق الصورة برسالة المستخدم الأخيرة
-        if (imageData) {
-          const lastMessage = modelMessages[modelMessages.length - 1];
-
-          lastMessage.content = [
-            {
-              type: "text",
-              text: lastMessage.content || "حلّل هذه الصورة واشرح ما تراه."
-            },
-            {
-              type: "image_url",
-              image_url: {
-                url: imageData
-              }
-            }
-          ];
-        }
-
-        // تشغيل النموذج
-        const answer = await runModel(
-          env,
-          model,
-          modelMessages,
-          1600
-        );
-
-        if (!answer) {
-          return Response.json(
-            { error: "لم يصل نص الرد من النموذج. جرّب مرة أخرى." },
-            { status: 502 }
-          );
-        }
-
-        return Response.json({
-          response: answer,
-          model,
-          memory
-        });
-
-      } catch (error) {
-        console.error("SwordGPT API error:", error);
-
-        return Response.json(
-          {
-            error: "حدث خطأ أثناء تشغيل النموذج: " +
-              String(error?.message || error).slice(0, 250)
-          },
-          { status: 500 }
-        );
+    if (url.pathname === "/api/chat") {
+      if (request.method !== "POST") {
+        return json({
+          error: "طريقة الطلب غير مسموحة."
+        }, 405);
       }
+
+      return handleChat(request, env);
     }
 
     if (url.pathname === "/") {
