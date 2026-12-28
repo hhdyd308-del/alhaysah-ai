@@ -46,11 +46,15 @@ export default {
           messages: [
             {
               role: "system",
-              content: "أنت SwordGPT، مساعد ذكي. أجب بالعربية بوضوح واختصار، ووسّع الإجابة إذا طلب المستخدم ذلك."
+              content:
+                "أنت SwordGPT، مساعد ذكي. أجب بالعربية بوضوح واختصار. حافظ على سياق المحادثة السابقة، وأجب عن أسئلة المستخدم مباشرة."
             },
             ...conversation
           ],
-          max_tokens: 512
+          max_tokens: 1024,
+          chat_template_kwargs: {
+            enable_thinking: false
+          }
         });
 
         let answer = "";
@@ -64,17 +68,23 @@ export default {
         ) {
           answer = result.choices[0].message.content;
         } else if (
-          Array.isArray(result?.content)
+          typeof result?.choices?.[0]?.text === "string"
         ) {
+          answer = result.choices[0].text;
+        } else if (Array.isArray(result?.content)) {
           answer = result.content
-            .map(item => typeof item === "string" ? item : item?.text || "")
+            .map(item =>
+              typeof item === "string"
+                ? item
+                : item?.text || ""
+            )
             .join("");
         }
 
         if (!answer.trim()) {
           return Response.json(
             {
-              error: "لم أتمكن من استخراج نص الرد.",
+              error: "لم يصل نص الرد من النموذج.",
               format: result && typeof result === "object"
                 ? Object.keys(result)
                 : typeof result
@@ -83,12 +93,15 @@ export default {
           );
         }
 
-        return Response.json({ response: answer });
+        return Response.json({
+          response: answer.trim()
+        });
 
       } catch (error) {
         return Response.json(
           {
-            error: "خطأ من النموذج: " +
+            error:
+              "خطأ من النموذج: " +
               String(error?.message || error).slice(0, 300)
           },
           { status: 500 }
