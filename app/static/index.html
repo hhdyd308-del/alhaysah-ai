@@ -6,20 +6,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#212121">
+  <meta name="theme-color" content="#000000">
   <title>SwordGPT</title>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <div class="app-layout">
-
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-top">
         <div class="brand">
           <img class="brand-sword" src="https://static.vecteezy.com/system/resources/previews/074/064/234/non_2x/ornate-black-silhouette-of-a-fantasy-sword-with-intricate-tribal-and-celtic-inspired-design-evoking-strength-and-ancient-power-vector.jpg" alt="">
           <span>SwordGPT</span>
         </div>
-
         <button id="new-chat" class="new-chat" type="button">
           <span>＋</span> محادثة جديدة
         </button>
@@ -29,7 +27,6 @@
         <h3>المحادثات المحفوظة</h3>
         <div id="saved-chat-list"></div>
       </section>
-
       <div class="sidebar-footer">SwordGPT</div>
     </aside>
 
@@ -63,9 +60,23 @@
         </div>
 
         <div class="composer-wrap">
+          <div id="image-preview" class="image-preview" hidden>
+            <img id="preview-image" alt="معاينة الصورة">
+            <button id="remove-image" type="button"
+              aria-label="إزالة الصورة">×</button>
+          </div>
+
           <form id="chat" class="composer">
+            <button id="attach-image" type="button"
+              class="attach-image" aria-label="إرفاق صورة">＋</button>
+
+            <input id="image-input" type="file"
+              accept="image/jpeg,image/png,image/webp"
+              hidden>
+
             <textarea id="message" rows="1"
-              placeholder="اسأل SwordGPT..." required></textarea>
+              placeholder="اسأل SwordGPT..."></textarea>
+
             <button id="send" type="submit"
               aria-label="إرسال">↑</button>
           </form>
