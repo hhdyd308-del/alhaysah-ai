@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ذكاء اصطناعي للحيصه</title><link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main class="wrap">
+<header><div class="logo">ذ</div><div><h1>ذكاء اصطناعي للحيصه</h1><p>مساعدك الذكي باللغة العربية</p></div></header>
+<section class="panel">
+<label for="model">اختر النموذج</label><select id="model">
+<option value="qwen3:4b">Qwen3 4B</option><option value="deepseek-r1:7b">DeepSeek R1 7B</option>
+<option value="gpt-oss:20b">gpt-oss 20B</option><option value="mistral:7b">Mistral 7B</option>
+</select>
+<div id="conversation" class="conversation"><div class="welcome">أهلًا بك! اكتب سؤالك وسأحاول مساعدتك.</div></div>
+<form id="chat"><textarea id="message" rows="3" placeholder="اكتب رسالتك هنا..." required></textarea><button id="send">إرسال</button></form>
+<p class="hint">قد تختلف سرعة الرد حسب موارد السيرفر والنموذج المختار.</p>
+</section>
+</main><script src="/static/app.js"></script>
+</body></html>
