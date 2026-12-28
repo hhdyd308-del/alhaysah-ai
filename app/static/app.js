@@ -354,6 +354,10 @@ if (chatForm && messageInput && chatBox) {
       return;
     }
 
+    // نحفظ طول السياق قبل إضافة الرسالة الجديدة.
+    // إذا فشل الطلب نرجع السياق إلى هذه النقطة.
+    const contextLengthBeforeRequest = contextMessages.length;
+
     const userMessage = {
       role: "user",
       content: message,
@@ -445,6 +449,10 @@ if (chatForm && messageInput && chatBox) {
       saveCurrentChat();
 
     } catch (error) {
+      // إصلاح المشكلة: لا نحتفظ برسالة الطلب الفاشل في سياق النموذج.
+      // تبقى الرسالة ظاهرة في سجل المحادثة، لكن لا يعاد إرسالها تلقائيًا.
+      contextMessages = contextMessages.slice(0, contextLengthBeforeRequest);
+
       loading.textContent = error.name === "AbortError"
         ? "استغرق الطلب وقتًا طويلًا. حاول مرة أخرى."
         : error.message || "تعذر الاتصال بالخادم.";
@@ -464,5 +472,3 @@ if (chatForm && messageInput && chatBox) {
 
 renderSavedChats();
 renderMessages();
-
-
