@@ -1,4 +1,5 @@
 
+
 const chatForm = document.querySelector("#chat");
 const messageInput = document.querySelector("#message");
 const chatBox = document.querySelector("#conversation");
@@ -23,9 +24,7 @@ try {
 
 function setSidebar(open) {
   document.body.classList.toggle("sidebar-open", open);
-  if (menuToggle) {
-    menuToggle.setAttribute("aria-expanded", String(open));
-  }
+  menuToggle?.setAttribute("aria-expanded", String(open));
 }
 
 menuToggle?.addEventListener("click", () => {
@@ -139,8 +138,11 @@ function saveCurrentChat() {
 
   const index = savedChats.findIndex(c => c.id === currentChatId);
 
-  if (index >= 0) savedChats[index] = chat;
-  else savedChats.unshift(chat);
+  if (index >= 0) {
+    savedChats[index] = chat;
+  } else {
+    savedChats.unshift(chat);
+  }
 
   saveChats();
   renderSavedChats();
@@ -160,9 +162,13 @@ if (chatForm && messageInput && chatBox) {
     event.preventDefault();
 
     const message = messageInput.value.trim();
+
     if (!message || sendButton?.disabled) return;
 
-    messages.push({ role: "user", content: message });
+    messages.push({
+      role: "user",
+      content: message
+    });
 
     addMessage(message, "user-message");
     messageInput.value = "";
@@ -174,7 +180,9 @@ if (chatForm && messageInput && chatBox) {
     try {
       const response = await fetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json"
+        },
         body: JSON.stringify({
           message,
           messages,
@@ -184,10 +192,12 @@ if (chatForm && messageInput && chatBox) {
 
       if (!response.ok) {
         let errorText = "حدث خطأ من النموذج.";
+
         try {
           const data = await response.json();
           errorText = data.error || errorText;
         } catch {}
+
         throw new Error(errorText);
       }
 
@@ -200,57 +210,64 @@ if (chatForm && messageInput && chatBox) {
 
       let buffer = "";
       let answer = "";
-      let isFirstChunk = true;
 
       loading.textContent = "";
 
+      function processLine(line) {
+        const trimmed = line.trim();
+
+        if (!trimmed.startsWith("data:")) return;
+
+        const payload = trimmed.slice(5).trim();
+
+        if (!payload || payload === "[DONE]") return;
+
+        try {
+          const data = JSON.parse(payload);
+
+          if (typeof data.response === "string") {
+            answer += data.response;
+          } else if (typeof data.delta === "string") {
+            answer += data.delta;
+          } else if (typeof data.text === "string") {
+            answer += data.text;
+          } else if (
+            typeof data.choices?.[0]?.delta?.content === "string"
+          ) {
+            answer += data.choices[0].delta.content;
+          }
+
+          loading.textContent = answer;
+          chatBox.scrollTop = chatBox.scrollHeight;
+
+        } catch (error) {
+          console.error("تعذر تحليل جزء من الرد:", error);
+        }
+      }
+
       while (true) {
         const { value, done } = await reader.read();
+
         if (done) break;
 
         buffer += decoder.decode(value, { stream: true });
 
-        const lines = buffer.split("\n");
+        const lines = buffer.split(/\r?\n/);
         buffer = lines.pop() || "";
 
         for (const line of lines) {
-          const trimmed = line.trim();
-
-          if (!trimmed.startsWith("data:")) continue;
-
-          const payload = trimmed.slice(5).trim();
-          if (!payload || payload === "[DONE]") continue;
-
-          try {
-            const data = JSON.parse(payload);
-
-            if (data.response) {
-              answer += data.response;
-            } else if (data.delta) {
-              answer += data.delta;
-            } else if (data.text) {
-              answer += data.text;
-            } else if (data.choices?.[0]?.delta?.content) {
-              answer += data.choices[0].delta.content;
-            }
-
-            if (answer) {
-              if (isFirstChunk) {
-                loading.textContent = "";
-                isFirstChunk = false;
-              }
-
-              loading.textContent = answer;
-              chatBox.scrollTop = chatBox.scrollHeight;
-            }
-          } catch {}
+          processLine(line);
         }
       }
 
       buffer += decoder.decode();
 
-      if (!answer) {
-        throw new Error("وصل رد فارغ من النموذج.");
+      if (buffer.trim()) {
+        processLine(buffer);
+      }
+
+      if (!answer.trim()) {
+        throw new Error("لم يصل نص من النموذج. جرّب مرة أخرى.");
       }
 
       messages.push({
@@ -262,7 +279,11 @@ if (chatForm && messageInput && chatBox) {
 
     } catch (error) {
       loading.textContent = error.message;
-      messages.pop();
+      console.error("SwordGPT error:", error);
+
+      if (messages[messages.length - 1]?.role === "user") {
+        messages.pop();
+      }
 
     } finally {
       if (sendButton) sendButton.disabled = false;
