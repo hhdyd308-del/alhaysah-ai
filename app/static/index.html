@@ -1,24 +1,21 @@
 
-
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#212121">
-  <title>ذكاء اصطناعي للحيصه</title>
+  <title>SwordGPT</title>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <div class="app-layout">
-
     <aside class="sidebar">
       <div class="sidebar-top">
         <div class="brand">
-          <div class="logo">ذ</div>
-          <span>الحيصه AI</span>
+          <div class="logo">S</div>
+          <span>SwordGPT</span>
         </div>
-
         <button id="new-chat" class="new-chat" type="button">
           <span>＋</span> محادثة جديدة
         </button>
@@ -29,14 +26,12 @@
         <div id="saved-chat-list"></div>
       </section>
 
-      <div class="sidebar-footer">
-        ذكاء اصطناعي للحيصه
-      </div>
+      <div class="sidebar-footer">SwordGPT</div>
     </aside>
 
     <main class="main-area">
       <header class="topbar">
-        <div class="mobile-brand">الحيصه AI</div>
+        <div class="mobile-brand">SwordGPT</div>
         <select id="model" aria-label="اختر النموذج">
           <option value="@cf/qwen/qwen3.8-27b">Qwen 3.8 27B</option>
           <option value="@cf/google/gemma-4-26b-a4b-it">Google Gemma 4 26B</option>
@@ -55,7 +50,7 @@
         <div class="composer-wrap">
           <form id="chat" class="composer">
             <textarea id="message" rows="1"
-              placeholder="اسأل الحيصه AI..."
+              placeholder="اسأل SwordGPT..."
               required></textarea>
             <button id="send" type="submit" aria-label="إرسال">↑</button>
           </form>
@@ -63,9 +58,10 @@
         </div>
       </section>
     </main>
-
   </div>
 
   <script src="/app.js"></script>
 </body>
 </html>
+
+
