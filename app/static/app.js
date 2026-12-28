@@ -1,5 +1,6 @@
 
 
+
 const chatForm = document.querySelector("#chat");
 const messageInput = document.querySelector("#message");
 const chatBox = document.querySelector("#conversation");
@@ -9,11 +10,18 @@ const sendButton = document.querySelector("#send");
 const menuToggle = document.querySelector("#menu-toggle");
 const sidebarBackdrop = document.querySelector("#sidebar-backdrop");
 
+const imageInput = document.querySelector("#image-input");
+const attachImageButton = document.querySelector("#attach-image");
+const imagePreview = document.querySelector("#image-preview");
+const previewImage = document.querySelector("#preview-image");
+const removeImageButton = document.querySelector("#remove-image");
+
 const STORAGE_KEY = "alhaysah_saved_chats";
 
 let messages = [];
 let currentChatId = null;
 let savedChats = [];
+let selectedImage = null;
 
 try {
   savedChats = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
@@ -41,10 +49,24 @@ function saveChats() {
   }
 }
 
-function addMessage(text, className) {
+function addMessage(text, className, image = null) {
   const div = document.createElement("div");
   div.className = className;
-  div.textContent = text;
+
+  if (image) {
+    const img = document.createElement("img");
+    img.src = image;
+    img.alt = "الصورة المرسلة";
+    img.className = "chat-image";
+    div.appendChild(img);
+  }
+
+  if (text) {
+    const content = document.createElement("div");
+    content.textContent = text;
+    div.appendChild(content);
+  }
+
   chatBox.appendChild(div);
   chatBox.scrollTop = chatBox.scrollHeight;
   return div;
@@ -64,7 +86,8 @@ function renderMessages() {
   messages.forEach(item => {
     addMessage(
       item.content,
-      item.role === "user" ? "user-message" : "ai-message"
+      item.role === "user" ? "user-message" : "ai-message",
+      item.image || null
     );
   });
 }
@@ -129,7 +152,7 @@ function saveCurrentChat() {
   const chat = {
     id: currentChatId,
     title: firstMessage
-      ? firstMessage.content.slice(0, 35)
+      ? firstMessage.content.slice(0, 35) || "محادثة بصورة"
       : "محادثة جديدة",
     messages,
     model: modelSelect?.value || "",
@@ -148,10 +171,55 @@ function saveCurrentChat() {
   renderSavedChats();
 }
 
+function clearSelectedImage() {
+  selectedImage = null;
+  imageInput.value = "";
+  imagePreview.hidden = true;
+  previewImage.src = "";
+}
+
+attachImageButton?.addEventListener("click", () => {
+  imageInput.click();
+});
+
+imageInput?.addEventListener("change", () => {
+  const file = imageInput.files?.[0];
+  if (!file) return;
+
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+    alert("اختر صورة بصيغة JPG أو PNG أو WebP.");
+    imageInput.value = "";
+    return;
+  }
+
+  if (file.size > 4 * 1024 * 1024) {
+    alert("حجم الصورة كبير. الحد الأقصى 4 ميجابايت.");
+    imageInput.value = "";
+    return;
+  }
+
+  const reader = new FileReader();
+
+  reader.onload = () => {
+    selectedImage = reader.result;
+    previewImage.src = selectedImage;
+    imagePreview.hidden = false;
+  };
+
+  reader.onerror = () => {
+    alert("تعذر قراءة الصورة. حاول مرة أخرى.");
+  };
+
+  reader.readAsDataURL(file);
+});
+
+removeImageButton?.addEventListener("click", clearSelectedImage);
+
 newChatButton?.addEventListener("click", () => {
   currentChatId = null;
   messages = [];
   messageInput.value = "";
+  clearSelectedImage();
   renderMessages();
   setSidebar(false);
   messageInput.focus();
@@ -162,17 +230,24 @@ if (chatForm && messageInput && chatBox) {
     event.preventDefault();
 
     const message = messageInput.value.trim();
+    const imageData = selectedImage;
 
-    if (!message || sendButton?.disabled) return;
+    if ((!message && !imageData) || sendButton?.disabled) return;
 
     messages.push({
       role: "user",
-      content: message
+      content: message,
+      image: imageData || null
     });
 
-    addMessage(message, "user-message");
-    messageInput.value = "";
+    addMessage(
+      message,
+      "user-message",
+      imageData
+    );
 
+    messageInput.value = "";
+    clearSelectedImage();
     saveCurrentChat();
 
     const loading = addMessage("جاري التفكير...", "ai-message");
@@ -186,7 +261,11 @@ if (chatForm && messageInput && chatBox) {
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          messages,
+          messages: messages.map(item => ({
+            role: item.role,
+            content: item.content
+          })),
+          imageData,
           model: modelSelect?.value || "@cf/zai-org/glm-4.7-flash"
         })
       });
