@@ -1,5 +1,6 @@
 
 
+
 * {
   box-sizing: border-box;
 }
@@ -73,16 +74,12 @@ body.sidebar-open .sidebar {
   font-weight: 700;
 }
 
-.logo {
+.brand-sword {
   width: 34px;
   height: 34px;
-  border-radius: 50%;
-  background: white;
-  color: #171717;
-  display: grid;
-  place-items: center;
-  font-size: 20px;
-  font-weight: 800;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: invert(1);
 }
 
 .new-chat {
@@ -209,8 +206,16 @@ body.sidebar-open .sidebar-backdrop {
 
 .mobile-brand {
   margin-inline-start: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 17px;
   font-weight: 700;
+}
+
+.mobile-brand .brand-sword {
+  width: 30px;
+  height: 30px;
 }
 
 .topbar select {
