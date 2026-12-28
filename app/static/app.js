@@ -3,6 +3,32 @@ const chatForm = document.querySelector("#chat");
 const messageInput = document.querySelector("#message");
 const chatBox = document.querySelector("#conversation");
 const modelSelect = document.querySelector("#model");
+const newChatButton = document.querySelector("#new-chat");
+const sendButton = document.querySelector("#send");
+
+let messages = [];
+
+function addMessage(text, className) {
+  const div = document.createElement("div");
+  div.className = className;
+  div.textContent = text;
+  chatBox.appendChild(div);
+  chatBox.scrollTop = chatBox.scrollHeight;
+  return div;
+}
+
+if (newChatButton) {
+  newChatButton.addEventListener("click", () => {
+    messages = [];
+    chatBox.innerHTML = `
+      <div class="welcome">
+        أهلًا بك! اكتب سؤالك وسأحاول مساعدتك.
+      </div>
+    `;
+    messageInput.value = "";
+    messageInput.focus();
+  });
+}
 
 if (chatForm && messageInput && chatBox) {
   chatForm.addEventListener("submit", async (event) => {
@@ -11,17 +37,21 @@ if (chatForm && messageInput && chatBox) {
     const message = messageInput.value.trim();
     if (!message) return;
 
-    const userMessage = document.createElement("div");
-    userMessage.textContent = message;
-    userMessage.className = "user-message";
-    chatBox.appendChild(userMessage);
+    addMessage(message, "user-message");
+
+    messages.push({
+      role: "user",
+      content: message
+    });
 
     messageInput.value = "";
 
-    const loading = document.createElement("div");
-    loading.textContent = "جاري التفكير...";
-    loading.className = "ai-message";
-    chatBox.appendChild(loading);
+    const loading = addMessage(
+      "جاري التفكير...",
+      "ai-message"
+    );
+
+    if (sendButton) sendButton.disabled = true;
 
     try {
       const response = await fetch("/api/chat", {
@@ -31,6 +61,7 @@ if (chatForm && messageInput && chatBox) {
         },
         body: JSON.stringify({
           message,
+          messages,
           model: modelSelect
             ? modelSelect.value
             : "@cf/qwen/qwen3.8-27b"
@@ -39,13 +70,26 @@ if (chatForm && messageInput && chatBox) {
 
       const data = await response.json();
 
-      loading.textContent = response.ok
-        ? data.answer
-        : data.error || "حدث خطأ";
-    } catch (error) {
-      loading.textContent = "تعذر الاتصال، حاول مرة أخرى.";
-    }
+      if (!response.ok) {
+        throw new Error(data.error || "حدث خطأ");
+      }
 
-    chatBox.scrollTop = chatBox.scrollHeight;
+      const answer = data.answer || "لم يصل رد من النموذج.";
+
+      loading.textContent = answer;
+
+      messages.push({
+        role: "assistant",
+        content: answer
+      });
+
+    } catch (error) {
+      loading.textContent = error.message;
+      messages.pop();
+    } finally {
+      if (sendButton) sendButton.disabled = false;
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
   });
 }
+
