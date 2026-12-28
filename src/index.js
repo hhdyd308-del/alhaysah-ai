@@ -1,4 +1,5 @@
 
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -52,14 +53,32 @@ export default {
           max_tokens: 512
         });
 
-        const answer =
-          typeof result?.response === "string"
-            ? result.response
-            : "";
+        let answer = "";
+
+        if (typeof result === "string") {
+          answer = result;
+        } else if (typeof result?.response === "string") {
+          answer = result.response;
+        } else if (
+          typeof result?.choices?.[0]?.message?.content === "string"
+        ) {
+          answer = result.choices[0].message.content;
+        } else if (
+          Array.isArray(result?.content)
+        ) {
+          answer = result.content
+            .map(item => typeof item === "string" ? item : item?.text || "")
+            .join("");
+        }
 
         if (!answer.trim()) {
           return Response.json(
-            { error: "النموذج لم يُرجع نصًا. جرّب نموذجًا آخر." },
+            {
+              error: "لم أتمكن من استخراج نص الرد.",
+              format: result && typeof result === "object"
+                ? Object.keys(result)
+                : typeof result
+            },
             { status: 502 }
           );
         }
@@ -68,7 +87,10 @@ export default {
 
       } catch (error) {
         return Response.json(
-          { error: "خطأ من النموذج: " + String(error).slice(0, 300) },
+          {
+            error: "خطأ من النموذج: " +
+              String(error?.message || error).slice(0, 300)
+          },
           { status: 500 }
         );
       }
