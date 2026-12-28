@@ -1,10 +1,13 @@
 
+
 const chatForm = document.querySelector("#chat");
 const messageInput = document.querySelector("#message");
 const chatBox = document.querySelector("#conversation");
 const modelSelect = document.querySelector("#model");
 const newChatButton = document.querySelector("#new-chat");
 const sendButton = document.querySelector("#send");
+const menuToggle = document.querySelector("#menu-toggle");
+const sidebarBackdrop = document.querySelector("#sidebar-backdrop");
 
 const STORAGE_KEY = "alhaysah_saved_chats";
 
@@ -17,6 +20,26 @@ try {
   if (!Array.isArray(savedChats)) savedChats = [];
 } catch {
   savedChats = [];
+}
+
+function setSidebar(open) {
+  document.body.classList.toggle("sidebar-open", open);
+
+  if (menuToggle) {
+    menuToggle.setAttribute("aria-expanded", String(open));
+  }
+}
+
+if (menuToggle) {
+  menuToggle.addEventListener("click", () => {
+    setSidebar(!document.body.classList.contains("sidebar-open"));
+  });
+}
+
+if (sidebarBackdrop) {
+  sidebarBackdrop.addEventListener("click", () => {
+    setSidebar(false);
+  });
 }
 
 function saveChats() {
@@ -33,8 +56,10 @@ function addMessage(text, className) {
   const div = document.createElement("div");
   div.className = className;
   div.textContent = text;
+
   chatBox.appendChild(div);
   chatBox.scrollTop = chatBox.scrollHeight;
+
   return div;
 }
 
@@ -58,19 +83,10 @@ function renderMessages() {
 }
 
 function renderSavedChats() {
-  let section = document.querySelector("#saved-chats");
+  const list = document.querySelector("#saved-chat-list");
 
-  if (!section) {
-    section = document.createElement("section");
-    section.id = "saved-chats";
-    section.innerHTML = `
-      <h3>المحادثات المحفوظة</h3>
-      <div id="saved-chat-list"></div>
-    `;
-    chatBox.parentNode.insertBefore(section, chatBox);
-  }
+  if (!list) return;
 
-  const list = section.querySelector("#saved-chat-list");
   list.innerHTML = "";
 
   savedChats.forEach(chat => {
@@ -80,20 +96,27 @@ function renderSavedChats() {
     const openButton = document.createElement("button");
     openButton.type = "button";
     openButton.textContent = chat.title || "محادثة جديدة";
+
     openButton.addEventListener("click", () => {
       currentChatId = chat.id;
       messages = [...chat.messages];
+
       if (modelSelect && chat.model) {
         modelSelect.value = chat.model;
       }
+
       renderMessages();
+      setSidebar(false);
     });
 
     const deleteButton = document.createElement("button");
     deleteButton.type = "button";
     deleteButton.textContent = "حذف";
+
     deleteButton.addEventListener("click", () => {
-      savedChats = savedChats.filter(item => item.id !== chat.id);
+      savedChats = savedChats.filter(
+        item => item.id !== chat.id
+      );
 
       if (currentChatId === chat.id) {
         currentChatId = null;
@@ -118,7 +141,9 @@ function saveCurrentChat() {
     currentChatId = String(Date.now());
   }
 
-  const firstMessage = messages.find(item => item.role === "user");
+  const firstMessage = messages.find(
+    item => item.role === "user"
+  );
 
   const chat = {
     id: currentChatId,
@@ -130,7 +155,9 @@ function saveCurrentChat() {
     updatedAt: Date.now()
   };
 
-  const index = savedChats.findIndex(item => item.id === currentChatId);
+  const index = savedChats.findIndex(
+    item => item.id === currentChatId
+  );
 
   if (index >= 0) {
     savedChats[index] = chat;
@@ -147,7 +174,9 @@ if (newChatButton) {
     currentChatId = null;
     messages = [];
     messageInput.value = "";
+
     renderMessages();
+    setSidebar(false);
     messageInput.focus();
   });
 }
@@ -157,7 +186,10 @@ if (chatForm && messageInput && chatBox) {
     event.preventDefault();
 
     const message = messageInput.value.trim();
-    if (!message || (sendButton && sendButton.disabled)) return;
+
+    if (!message || (sendButton && sendButton.disabled)) {
+      return;
+    }
 
     messages.push({
       role: "user",
@@ -167,7 +199,10 @@ if (chatForm && messageInput && chatBox) {
     addMessage(message, "user-message");
     messageInput.value = "";
 
-    const loading = addMessage("جاري التفكير...", "ai-message");
+    const loading = addMessage(
+      "جاري التفكير...",
+      "ai-message"
+    );
 
     if (sendButton) sendButton.disabled = true;
 
@@ -193,6 +228,7 @@ if (chatForm && messageInput && chatBox) {
       }
 
       const answer = data.answer || "لم يصل رد من النموذج.";
+
       loading.textContent = answer;
 
       messages.push({
@@ -205,6 +241,7 @@ if (chatForm && messageInput && chatBox) {
     } catch (error) {
       loading.textContent = error.message;
       messages.pop();
+
     } finally {
       if (sendButton) sendButton.disabled = false;
       chatBox.scrollTop = chatBox.scrollHeight;
@@ -214,4 +251,3 @@ if (chatForm && messageInput && chatBox) {
 
 renderSavedChats();
 renderMessages();
-
