@@ -1,3 +1,4 @@
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -16,29 +17,22 @@ export default {
           ? body.model
           : "@cf/zai-org/glm-4.7-flash";
 
-        let conversation = [];
-
-        if (Array.isArray(body.messages)) {
-          conversation = body.messages
-            .filter(item =>
-              item &&
-              ["user", "assistant"].includes(item.role) &&
-              typeof item.content === "string"
-            )
-            .slice(-6)
-            .map(item => ({
-              role: item.role,
-              content: item.content.slice(0, 3000)
-            }));
-        } else if (typeof body.message === "string" && body.message.trim()) {
-          conversation = [{
-            role: "user",
-            content: body.message.slice(0, 3000)
-          }];
-        }
+        const conversation = Array.isArray(body.messages)
+          ? body.messages
+              .filter(item =>
+                item &&
+                ["user", "assistant"].includes(item.role) &&
+                typeof item.content === "string"
+              )
+              .slice(-6)
+              .map(item => ({
+                role: item.role,
+                content: item.content.slice(0, 3000)
+              }))
+          : [];
 
         if (
-          conversation.length === 0 ||
+          !conversation.length ||
           conversation[conversation.length - 1].role !== "user"
         ) {
           return Response.json(
@@ -47,7 +41,7 @@ export default {
           );
         }
 
-        const stream = await env.AI.run(model, {
+        const result = await env.AI.run(model, {
           messages: [
             {
               role: "system",
@@ -55,18 +49,22 @@ export default {
             },
             ...conversation
           ],
-          max_tokens: 512,
-          stream: true
+          max_tokens: 512
         });
 
-        return new Response(stream, {
-          headers: {
-            "Content-Type": "text/event-stream; charset=utf-8",
-            "Cache-Control": "no-cache, no-transform",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no"
-          }
-        });
+        const answer =
+          typeof result?.response === "string"
+            ? result.response
+            : "";
+
+        if (!answer.trim()) {
+          return Response.json(
+            { error: "النموذج لم يُرجع نصًا. جرّب نموذجًا آخر." },
+            { status: 502 }
+          );
+        }
+
+        return Response.json({ response: answer });
 
       } catch (error) {
         return Response.json(
