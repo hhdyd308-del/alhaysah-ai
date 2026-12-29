@@ -4,13 +4,19 @@
 
 
 const DEFAULT_MODEL = "@cf/zai-org/glm-4.7-flash";
-const VISION_MODEL = "@cf/google/gemma-4-26b-a4-it";
+const AUTO_MODEL = "auto";
+const VISION_MODEL = "@cf/qwen/qwen3.8-27b";
 const SUMMARY_MODEL = "@cf/zai-org/glm-4.7-flash";
 
 const ALLOWED_MODELS = [
   "@cf/qwen/qwen3.8-27b",
-  "@cf/google/gemma-4-26b-a4-it",
+  "@cf/google/gemma-4-26b-a4b-it",
   "@cf/zai-org/glm-4.7-flash"
+];
+
+const VISION_MODELS = [
+  "@cf/qwen/qwen3.8-27b",
+  "@cf/google/gemma-4-26b-a4b-it"
 ];
 
 const MAX_BODY_BYTES = 6_500_000;
@@ -394,13 +400,26 @@ async function handleChat(request, env) {
   const requestedModel =
     typeof body.model === "string"
       ? body.model
-      : DEFAULT_MODEL;
+      : AUTO_MODEL;
+
+  const latestText = lastMessage.content || "";
+  const complexTask =
+    latestText.length > 1800 ||
+    /(برمج|برمجة|كود|شفرة|تصحيح|خطأ برمجي|خوارزم|حلّل|حلل|رياضيات|معادلات|code|coding|debug|algorithm|reasoning|math)/i.test(latestText);
+
+  // Auto mode uses Qwen for image, coding, and reasoning-heavy requests;
+  // GLM is the fast default for ordinary conversation.
+  const autoSelectedModel = complexTask
+    ? "@cf/qwen/qwen3.8-27b"
+    : DEFAULT_MODEL;
 
   const model = imageData
-    ? VISION_MODEL
-    : ALLOWED_MODELS.includes(requestedModel)
-      ? requestedModel
-      : DEFAULT_MODEL;
+    ? (VISION_MODELS.includes(requestedModel) ? requestedModel : VISION_MODEL)
+    : requestedModel === AUTO_MODEL
+      ? autoSelectedModel
+      : ALLOWED_MODELS.includes(requestedModel)
+        ? requestedModel
+        : DEFAULT_MODEL;
 
   let memory = cleanMemory(body.memory);
   let contextReset = false;
@@ -476,9 +495,11 @@ ${memory}
 
   // If a text model returns an empty/unrecognized payload or fails,
   // try the other approved text models before reporting an error.
-  const modelsToTry = imageData
-    ? [model]
-    : [model, ...ALLOWED_MODELS.filter(candidate => candidate !== model)];
+  const fallbackModels = imageData ? VISION_MODELS : ALLOWED_MODELS;
+  const modelsToTry = [
+    model,
+    ...fallbackModels.filter(candidate => candidate !== model)
+  ];
 
   let lastModelError = false;
 
