@@ -40,7 +40,15 @@ async function loadEngine() {
 
 window.swordLocalAI = {
   model: MODEL_ID,
-  isSupported: () => Boolean(navigator.gpu),
+  async isSupported() {
+    if (!navigator.gpu || typeof navigator.gpu.requestAdapter !== "function") return false;
+    try {
+      const adapter = await navigator.gpu.requestAdapter();
+      return Boolean(adapter);
+    } catch {
+      return false;
+    }
+  },
   status: () => statusText,
   async reply(messages, onToken) {
     const activeEngine = await loadEngine();
@@ -73,9 +81,10 @@ window.swordLocalAI = {
   }
 };
 
-window.addEventListener("DOMContentLoaded", () => {
-  if (!navigator.gpu) {
-    setStatus("هذا الجهاز لا يدعم التشغيل المحلي عبر WebGPU");
+window.addEventListener("DOMContentLoaded", async () => {
+  const supported = await window.swordLocalAI.isSupported();
+  if (!supported) {
+    setStatus("التشغيل المحلي غير متاح على هذا المتصفح أو الجهاز");
   } else {
     setStatus("التشغيل المحلي متاح — النموذج يُحمّل عند أول رسالة");
   }
