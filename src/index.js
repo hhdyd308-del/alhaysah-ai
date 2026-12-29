@@ -1,5 +1,6 @@
 
 
+
 const DEFAULT_MODEL = "@cf/zai-org/glm-4.7-flash";
 const VISION_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const SUMMARY_MODEL = "@cf/zai-org/glm-4.7-flash";
@@ -106,6 +107,55 @@ async function applyRateLimit(request, env) {
   });
 
   return result.success;
+}
+
+// Cloudflare Turnstile verification
+async function verifyTurnstile(token, request, env) {
+  if (!env.TURNSTILE_SECRET_KEY) return false;
+
+  if (
+    typeof token !== "string" ||
+    !token ||
+    token.length > 2048
+  ) {
+    return false;
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+
+  try {
+    const response = await fetch(
+      "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          secret: env.TURNSTILE_SECRET_KEY,
+          response: token,
+          remoteip:
+            request.headers.get("CF-Connecting-IP") || undefined
+        }),
+        signal: controller.signal
+      }
+    );
+
+    if (!response.ok) return false;
+
+    const result = await response.json();
+
+    return (
+      result.success === true &&
+      result.hostname === "alhaysah-ai.hhdyd308.workers.dev"
+    );
+
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 function cleanMessages(messages) {
@@ -240,6 +290,19 @@ async function handleChat(request, env) {
     return json({
       error: "بيانات الطلب غير صالحة."
     }, 400);
+  }
+
+  // Verify Turnstile before running any AI model
+  const verified = await verifyTurnstile(
+    body.turnstileToken,
+    request,
+    env
+  );
+
+  if (!verified) {
+    return json({
+      error: "يرجى إكمال التحقق الأمني ثم المحاولة مجددًا."
+    }, 403);
   }
 
   if (
