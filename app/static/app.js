@@ -441,6 +441,10 @@ if (chatForm && messageInput && chatBox) {
         throw new Error("تعذر تشغيل التحقق الأمني. حدّث الصفحة وحاول مجددًا.");
       }
 
+      // Load the anti-bot challenge only for an explicitly selected cloud request.
+      if (typeof window.swordgptEnsureTurnstile === "function") {
+        await window.swordgptEnsureTurnstile();
+      }
       // احصل على رمز جديد لكل طلب؛ لا نعيد استخدام رمز Turnstile السابق.
       const turnstileToken = await window.swordgptGetTurnstileToken();
 
