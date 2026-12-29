@@ -447,7 +447,7 @@ if (chatForm && messageInput && chatBox) {
       const decoder = new TextDecoder();
 
       const handleStreamEvent = eventText => {
-        const dataLine = eventText.split("\\n").find(line => line.startsWith("data:"));
+        const dataLine = eventText.split("\n").find(line => line.startsWith("data:"));
         if (!dataLine) return;
         let event;
         try { event = JSON.parse(dataLine.slice(5).trim()); } catch { return; }
@@ -472,7 +472,7 @@ if (chatForm && messageInput && chatBox) {
         const { value, done } = await reader.read();
         if (done) break;
         streamBuffer += decoder.decode(value, { stream: true });
-        const events = streamBuffer.split(/\\r?\\n\\r?\\n/);
+        const events = streamBuffer.split(/\r?\n\r?\n/);
         streamBuffer = events.pop() || "";
         for (const eventText of events) handleStreamEvent(eventText);
       }
