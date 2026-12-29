@@ -3,7 +3,7 @@
 
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "alhaysah-ai",
+  "name": "swordgpt",
   "main": "src/index.js",
   "compatibility_date": "2026-12-17",
   "assets": {
