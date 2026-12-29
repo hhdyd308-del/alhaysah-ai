@@ -61,26 +61,39 @@ function json(data, status = 200) {
 }
 
 function getText(result) {
-  if (typeof result === "string") return result;
+  if (typeof result === "string") return result.trim();
+  if (!result || typeof result !== "object") return "";
 
-  if (typeof result?.response === "string") {
-    return result.response;
-  }
+  const candidates = [
+    result.response,
+    result.generated_text,
+    result.output_text,
+    result.text,
+    result.result?.response,
+    result.result?.generated_text,
+    result.result?.output_text,
+    result.choices?.[0]?.message?.content,
+    result.choices?.[0]?.text,
+    result.output?.[0]?.content?.[0]?.text
+  ];
 
-  const messageContent = result?.choices?.[0]?.message?.content;
+  for (const value of candidates) {
+    if (typeof value === "string" && value.trim()) {
+      return value.trim();
+    }
 
-  if (typeof messageContent === "string") {
-    return messageContent;
-  }
+    if (Array.isArray(value)) {
+      const text = value
+        .map(item => {
+          if (typeof item === "string") return item;
+          if (typeof item?.text === "string") return item.text;
+          return "";
+        })
+        .join("")
+        .trim();
 
-  if (typeof result?.choices?.[0]?.text === "string") {
-    return result.choices[0].text;
-  }
-
-  if (Array.isArray(messageContent)) {
-    return messageContent
-      .map(item => item?.text || "")
-      .join("");
+      if (text) return text;
+    }
   }
 
   return "";
@@ -442,38 +455,59 @@ ${memory}
     };
   }
 
-  try {
-    const result = await env.AI.run(model, {
-      messages: [
-        {
-          role: "system",
-          content: systemContent
-        },
-        ...conversation
-      ],
-      max_tokens: MAX_OUTPUT_TOKENS
-    });
+  const modelMessages = [
+    {
+      role: "system",
+      content: systemContent
+    },
+    ...conversation
+  ];
 
-    const answer = getText(result).trim();
+  // If a text model returns an empty/unrecognized payload or fails,
+  // try the other approved text models before reporting an error.
+  const modelsToTry = imageData
+    ? [model]
+    : [model, ...ALLOWED_MODELS.filter(candidate => candidate !== model)];
 
-    if (!answer) {
+  let lastModelError = false;
+
+  for (const candidate of modelsToTry) {
+    try {
+      const result = await env.AI.run(candidate, {
+        messages: modelMessages,
+        max_tokens: MAX_OUTPUT_TOKENS
+      });
+
+      const answer = getText(result);
+
+      if (!answer) {
+        console.error("AI model returned no readable text:", candidate, {
+          resultType: typeof result,
+          resultKeys: result && typeof result === "object"
+            ? Object.keys(result).slice(0, 20)
+            : []
+        });
+        continue;
+      }
+
       return json({
-        error: "لم يصل نص الرد من النموذج."
-      }, 502);
+        response: answer,
+        model: candidate,
+        memory,
+        contextReset
+      });
+
+    } catch (error) {
+      lastModelError = true;
+      console.error("AI model request failed:", candidate, error?.name || "Error");
     }
-
-    return json({
-      response: answer,
-      model,
-      memory,
-      contextReset
-    });
-
-  } catch {
-    return json({
-      error: "حدث خطأ أثناء تشغيل النموذج. حاول مرة أخرى."
-    }, 502);
   }
+
+  return json({
+    error: lastModelError
+      ? "تعذر تشغيل نماذج الذكاء الاصطناعي حاليًا. حاول مرة أخرى."
+      : "وصل رد من النموذج لكن تعذر استخراج النص منه."
+  }, 502);
 }
 
 export default {
