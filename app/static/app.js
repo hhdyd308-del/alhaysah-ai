@@ -400,6 +400,33 @@ if (chatForm && messageInput && chatBox) {
     const timeout = setTimeout(() => controller.abort(), 120000);
 
     try {
+      // Local mode never sends chat text to the server or a third-party API.
+      if ((modelSelect?.value || "local") === "local") {
+        if (imageData) {
+          throw new Error("تحليل الصور غير متاح في النموذج المحلي حاليًا. أزل الصورة أو اختر مزوّدًا سحابيًا يدويًا.");
+        }
+        if (!window.swordLocalAI) {
+          throw new Error("محرك الذكاء الاصطناعي المحلي لم يجهز بعد. حدّث الصفحة وحاول مجددًا.");
+        }
+        if (!window.swordLocalAI.isSupported()) {
+          throw new Error("جهازك أو متصفحك لا يدعم WebGPU للتشغيل المحلي. اختر الوضع السحابي أو استخدم جهازًا مدعومًا.");
+        }
+        loading.textContent = "جارٍ تجهيز النموذج المحلي لأول مرة...";
+        const answer = await window.swordLocalAI.reply(
+          contextMessages,
+          (_token, fullText) => {
+            loading.textContent = fullText;
+            chatBox.scrollTop = chatBox.scrollHeight;
+          }
+        );
+        loading.textContent = answer;
+        const assistantMessage = { role: "assistant", content: answer };
+        messages.push(assistantMessage);
+        contextMessages.push(assistantMessage);
+        saveCurrentChat();
+        return;
+      }
+
       if (typeof window.swordgptGetTurnstileToken !== "function") {
         throw new Error("تعذر تشغيل التحقق الأمني. حدّث الصفحة وحاول مجددًا.");
       }
