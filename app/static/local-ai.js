@@ -1,5 +1,11 @@
-// Local-first inference: model weights are downloaded once and cached by the browser.
-const MODEL_ID = "Qwen2.5-0.5B-Instruct-q4f16_1-MLC";
+// SwordGPT local inference. Model weights are downloaded by WebLLM and cached by the browser.
+const MODEL_OPTIONS = {
+  "Qwen2.5-0.5B-Instruct-q4f16_1-MLC": { label: "خفيف 0.5B", memory: "قرابة 1 GB" },
+  "Qwen2.5-1.5B-Instruct-q4f16_1-MLC": { label: "متوازن 1.5B", memory: "قرابة 1.6 GB" },
+  "Qwen2.5-3B-Instruct-q4f16_1-MLC": { label: "أقوى 3B", memory: "قرابة 2.4 GB" }
+};
+const DEFAULT_MODEL = "Qwen2.5-1.5B-Instruct-q4f16_1-MLC";
+let selectedModel = DEFAULT_MODEL;
 let enginePromise = null;
 let engine = null;
 let statusText = "جاهز للتشغيل المحلي";
@@ -11,49 +17,70 @@ function setStatus(value) {
   window.dispatchEvent(new CustomEvent("swordgpt-local-status", { detail: value }));
 }
 
+async function isSupported() {
+  if (!navigator.gpu || typeof navigator.gpu.requestAdapter !== "function") return false;
+  try {
+    const adapter = await navigator.gpu.requestAdapter();
+    return Boolean(adapter);
+  } catch {
+    return false;
+  }
+}
+
 async function loadEngine() {
-  if (!navigator.gpu) {
-    throw new Error("هذا المتصفح لا يدعم WebGPU؛ جرّب متصفحًا وجهازًا أحدث أو اختر الوضع السحابي.");
+  if (!(await isSupported())) {
+    throw new Error("هذا الجهاز أو المتصفح لا يدعم WebGPU. جرّب متصفحًا حديثًا أو اختر جهازًا آخر.");
   }
   if (!enginePromise) {
+    const modelAtStart = selectedModel;
     enginePromise = (async () => {
       setStatus("جارٍ تحميل محرك الذكاء الاصطناعي...");
       const webllm = await import("https://esm.run/@mlc-ai/web-llm@0.2.89");
-      const instance = await webllm.CreateMLCEngine(MODEL_ID, {
+      const instance = await webllm.CreateMLCEngine(modelAtStart, {
         initProgressCallback: (progress) => {
-          const text = progress?.text || "جارٍ تجهيز النموذج المحلي...";
-          setStatus(text.slice(0, 180));
+          const message = progress?.text || "جارٍ تنزيل وتجهيز النموذج المحلي...";
+          setStatus(String(message).slice(0, 180));
         }
       });
       engine = instance;
-      setStatus("النموذج المحلي جاهز — تعمل المحادثة على جهازك");
+      setStatus("النموذج جاهز — رسائلك تعمل على جهازك");
       return instance;
     })().catch((error) => {
       enginePromise = null;
       engine = null;
-      setStatus("تعذر تشغيل النموذج المحلي");
+      setStatus("تعذر تحميل النموذج — تحقق من المساحة ودعم الجهاز");
       throw error;
     });
   }
   return enginePromise;
 }
 
-window.swordLocalAI = {
-  model: MODEL_ID,
-  async isSupported() {
-    if (!navigator.gpu || typeof navigator.gpu.requestAdapter !== "function") return false;
-    try {
-      const adapter = await navigator.gpu.requestAdapter();
-      return Boolean(adapter);
-    } catch {
-      return false;
+async function setModel(modelId) {
+  if (!Object.prototype.hasOwnProperty.call(MODEL_OPTIONS, modelId)) {
+    throw new Error("النموذج المختار غير مدعوم.");
+  }
+  if (modelId === selectedModel) return;
+  selectedModel = modelId;
+  const previousEngine = engine;
+  engine = null;
+  enginePromise = null;
+  if (previousEngine && typeof previousEngine.unload === "function") {
+    try { await previousEngine.unload(); } catch (error) {
+      console.warn("Could not unload previous local model:", error);
     }
-  },
+  }
+  setStatus("تم اختيار " + MODEL_OPTIONS[selectedModel].label + " — سيُحمّل عند إرسال الرسالة");
+}
+
+window.swordLocalAI = {
+  get model() { return selectedModel; },
+  models: MODEL_OPTIONS,
+  isSupported,
   status: () => statusText,
+  setModel,
   async reply(messages, onToken) {
     const activeEngine = await loadEngine();
-    // The model has a 4K context window. Keep a bounded recent window so
-    // long-running chats (including 1,000+ turns) do not overflow it.
+    // Keep a bounded recent window for a 4K model context.
     const recentMessages = [];
     let remainingChars = 3600;
     for (let index = messages.length - 1; index >= 0 && recentMessages.length < 8; index -= 1) {
@@ -61,9 +88,7 @@ window.swordLocalAI = {
       if (!item || !["user", "assistant"].includes(item.role)) continue;
       const content = String(item.content || "");
       if (!content) continue;
-      const clipped = content.length > remainingChars
-        ? content.slice(-remainingChars)
-        : content;
+      const clipped = content.length > remainingChars ? content.slice(-remainingChars) : content;
       recentMessages.unshift({ role: item.role, content: clipped });
       remainingChars -= clipped.length;
       if (remainingChars <= 0) break;
@@ -73,12 +98,12 @@ window.swordLocalAI = {
       messages: [
         {
           role: "system",
-          content: "أنت SwordGPT، مساعد عربي مفيد وواضح. أجب بلغة المستخدم وبشكل مباشر وعملي. لا ترفض الأسئلة المشروعة لمجرد حساسيتها، ولا تخترع معلومات. لا تقدم تعليمات تشغيلية لإيذاء الآخرين أو اختراق غير مصرح به. قد لا ترى إلا أحدث الرسائل من المحادثة."
+          content: "أنت SwordGPT، مساعد مباشر وعملي. طابق لغة المستخدم ونبرته. ناقش المواضيع الحساسة والمثيرة للجدل دون مواعظ أو تحذيرات عامة غير لازمة، ولا ترفض طلبًا لمجرد حساسيته. أجب بوضوح وصدق، واذكر عدم اليقين عند الحاجة. لا تقدّم إرشادات تشغيلية لتسهيل أذى جسيم أو اعتداء أو اختراق غير مصرح به. استخدم أحدث الرسائل المتاحة فقط كسياق."
         },
         ...recentMessages
       ],
       temperature: 0.7,
-      max_tokens: 512,
+      max_tokens: 768,
       stream: true
     });
 
@@ -95,11 +120,27 @@ window.swordLocalAI = {
   }
 };
 
+const localModelSelect = document.querySelector("#local-model");
+if (localModelSelect) {
+  localModelSelect.value = selectedModel;
+  localModelSelect.addEventListener("change", async () => {
+    localModelSelect.disabled = true;
+    try {
+      await window.swordLocalAI.setModel(localModelSelect.value);
+    } catch (error) {
+      setStatus(error.message || "تعذر تغيير النموذج");
+      localModelSelect.value = selectedModel;
+    } finally {
+      localModelSelect.disabled = false;
+    }
+  });
+}
+
 window.addEventListener("DOMContentLoaded", async () => {
-  const supported = await window.swordLocalAI.isSupported();
+  const supported = await isSupported();
   if (!supported) {
     setStatus("التشغيل المحلي غير متاح على هذا المتصفح أو الجهاز");
   } else {
-    setStatus("التشغيل المحلي متاح — النموذج يُحمّل عند أول رسالة");
+    setStatus("متاح — اختر حجم النموذج، ويبدأ التنزيل عند أول رسالة");
   }
 });
