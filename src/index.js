@@ -535,7 +535,7 @@ ${memory}
   const upstreamReader = streamResult.getReader();
 
   const sendEvent = (controller, payload) => {
-    controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\\n\\n`));
+    controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
   };
 
   const stream = new ReadableStream({
@@ -552,12 +552,12 @@ ${memory}
       });
 
       const processEvent = (eventText) => {
-        const dataLines = eventText.split("\\n")
+        const dataLines = eventText.split("\n")
           .filter(line => line.startsWith("data:"))
           .map(line => line.slice(5).trimStart());
         if (!dataLines.length) return;
 
-        const data = dataLines.join("\\n").trim();
+        const data = dataLines.join("\n").trim();
         if (!data || data === "[DONE]") return;
 
         try {
@@ -579,7 +579,7 @@ ${memory}
           const { value, done } = await upstreamReader.read();
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
-          const events = buffer.split(/\\r?\\n\\r?\\n/);
+          const events = buffer.split(/\r?\n\r?\n/);
           buffer = events.pop() || "";
           for (const eventText of events) processEvent(eventText);
         }
