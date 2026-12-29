@@ -114,11 +114,13 @@
         </div>
 
         <select id="model" aria-label="اختر النموذج">
-          <option value="auto" selected>✨ تلقائي — يختار الأنسب</option>
-          <option value="gemini">Google Gemini — متوازن</option>
-          <option value="groq">Groq GPT-OSS — سريع</option>
-          <option value="cloudflare">Cloudflare — احتياطي</option>
+          <option value="local" selected>🔒 محلي — على جهازك</option>
+          <option value="auto">تلقائي — مزوّدات سحابية</option>
+          <option value="gemini">Google Gemini — سحابي</option>
+          <option value="groq">Groq GPT-OSS — سحابي</option>
+          <option value="cloudflare">Cloudflare — سحابي احتياطي</option>
         </select>
+        <span id="local-status" class="local-status" role="status" aria-live="polite">فحص دعم التشغيل المحلي...</span>
       </header>
 
       <section class="chat-area">
@@ -158,5 +160,6 @@
   </div>
 
   <script src="/app.js"></script>
+  <script type="module" src="/local-ai.js"></script>
 </body>
 </html>
