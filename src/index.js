@@ -4,7 +4,7 @@
 
 
 const AUTO_MODEL = "auto";
-const GEMINI_MODEL = "gemini-2.5-flash";
+const GEMINI_MODEL = "gemini-3.8-flash";
 const GROQ_MODEL = "openai/gpt-oss-20b";
 const CF_MODEL = "@cf/zai-org/glm-4.7-flash";
 const CF_VISION_MODEL = "@cf/qwen/qwen3.8-27b";
