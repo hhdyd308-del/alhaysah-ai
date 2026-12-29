@@ -447,10 +447,16 @@ if (chatForm && messageInput && chatBox) {
       const decoder = new TextDecoder();
 
       const handleStreamEvent = eventText => {
-        const dataLine = eventText.split("\n").find(line => line.startsWith("data:"));
-        if (!dataLine) return;
+        const dataLines = eventText.split("\\n")
+          .filter(line => line.startsWith("data:"))
+          .map(line => line.slice(5).trimStart());
+        if (!dataLines.length) return;
+
+        const raw = dataLines.join("\\n").trim();
+        if (!raw || raw === "[DONE]") return;
+
         let event;
-        try { event = JSON.parse(dataLine.slice(5).trim()); } catch { return; }
+        try { event = JSON.parse(raw); } catch { return; }
 
         if (event.type === "start") {
           if (typeof event.memory === "string") {
@@ -459,15 +465,28 @@ if (chatForm && messageInput && chatBox) {
           if (event.contextReset === true) {
             contextMessages = requestMessages.slice(-6);
           }
-        } else if (event.type === "delta" && typeof event.text === "string") {
-          answer += event.text;
-          loading.textContent = answer;
-          chatBox.scrollTop = chatBox.scrollHeight;
-        } else if (event.type === "error") {
+          return;
+        }
+
+        if (event.type === "error") {
           throw new Error(event.error || "انقطع الاتصال أثناء توليد الرد.");
         }
-      };
 
+        // Workers AI native SSE payload: { "response": "token" }
+        const token = typeof event.response === "string"
+          ? event.response
+          : typeof event.token === "string"
+            ? event.token
+            : typeof event.text === "string"
+              ? event.text
+              : "";
+
+        if (token) {
+          answer += token;
+          loading.textContent = answer;
+          chatBox.scrollTop = chatBox.scrollHeight;
+        }
+      };
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
