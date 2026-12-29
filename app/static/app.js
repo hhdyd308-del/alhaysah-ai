@@ -20,6 +20,14 @@ const MAX_SAVED_CHATS = 25;
 const MAX_IMAGE_SIZE = 4 * 1024 * 1024;
 const MAX_MESSAGE_CHARS = 8000;
 
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(error => {
+      console.warn("SwordGPT offline shell registration failed:", error);
+    });
+  });
+}
+
 let messages = [];
 let contextMessages = [];
 let currentChatId = null;
