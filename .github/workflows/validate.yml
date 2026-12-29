@@ -40,3 +40,10 @@ jobs:
 
       - name: Validate local-first integration
         run: node scripts/validate-local-first.mjs
+
+      - name: Build isolated preview and verify output
+        run: |
+          node scripts/build-preview.mjs
+          test -f dist/index.html
+          test -f dist/local-ai.js
+          node -e "const m = JSON.parse(require('node:fs').readFileSync('dist/manifest.webmanifest', 'utf8')); if (m.scope !== '/alhaysah-ai/') process.exit(1)"
