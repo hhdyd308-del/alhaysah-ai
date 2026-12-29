@@ -1,0 +1,49 @@
+name: Validate SwordGPT
+
+on:
+  push:
+    branches:
+      - local-first-foundation
+      - swordgpt-local-rebuild
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: JavaScript and local-first checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check JavaScript syntax
+        run: |
+          node --check src/index.js
+          node --check app/static/app.js
+          node --check app/static/local-ai.js
+          node --check app/static/sw.js
+          node --check scripts/validate-local-first.mjs
+
+      - name: Validate JSON configuration
+        run: |
+          node -e "JSON.parse(require('node:fs').readFileSync('app/static/manifest.webmanifest', 'utf8'))"
+          node -e "JSON.parse(require('node:fs').readFileSync('wrangler.jsonc', 'utf8'))"
+
+      - name: Validate local-first integration
+        run: node scripts/validate-local-first.mjs
+
+      - name: Build isolated preview and verify output
+        run: |
+          node scripts/build-preview.mjs
+          test -f dist/index.html
+          test -f dist/local-ai.js
+          node -e "const m = JSON.parse(require('node:fs').readFileSync('dist/manifest.webmanifest', 'utf8')); if (m.scope !== '/alhaysah-ai/') process.exit(1)"

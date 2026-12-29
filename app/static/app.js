@@ -4,6 +4,7 @@ const chatForm = document.querySelector("#chat");
 const messageInput = document.querySelector("#message");
 const chatBox = document.querySelector("#conversation");
 const modelSelect = document.querySelector("#model");
+const localModelSelect = document.querySelector("#local-model");
 const newChatButton = document.querySelector("#new-chat");
 const sendButton = document.querySelector("#send");
 const menuToggle = document.querySelector("#menu-toggle");
@@ -19,6 +20,14 @@ const MAX_MEMORY_CHARS = 3500;
 const MAX_SAVED_CHATS = 25;
 const MAX_IMAGE_SIZE = 4 * 1024 * 1024;
 const MAX_MESSAGE_CHARS = 8000;
+
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(error => {
+      console.warn("SwordGPT offline shell registration failed:", error);
+    });
+  });
+}
 
 let messages = [];
 let contextMessages = [];
@@ -57,6 +66,7 @@ function setBusy(busy) {
   if (messageInput) messageInput.disabled = busy;
   if (attachImageButton) attachImageButton.disabled = busy;
   if (modelSelect) modelSelect.disabled = busy;
+  if (localModelSelect) localModelSelect.disabled = busy;
   if (imageInput) imageInput.disabled = busy;
 
   chatForm?.setAttribute("aria-busy", String(busy));
@@ -400,10 +410,41 @@ if (chatForm && messageInput && chatBox) {
     const timeout = setTimeout(() => controller.abort(), 120000);
 
     try {
+      // Local mode never sends chat text to the server or a third-party API.
+      if ((modelSelect?.value || "local") === "local") {
+        if (imageData) {
+          throw new Error("تحليل الصور غير متاح في النموذج المحلي حاليًا. أزل الصورة أو اختر مزوّدًا سحابيًا يدويًا.");
+        }
+        if (!window.swordLocalAI) {
+          throw new Error("محرك الذكاء الاصطناعي المحلي لم يجهز بعد. حدّث الصفحة وحاول مجددًا.");
+        }
+        if (!(await window.swordLocalAI.isSupported())) {
+          throw new Error("جهازك أو متصفحك لا يدعم WebGPU للتشغيل المحلي. اختر الوضع السحابي أو استخدم جهازًا مدعومًا.");
+        }
+        loading.textContent = "جارٍ تجهيز النموذج المحلي لأول مرة...";
+        const answer = await window.swordLocalAI.reply(
+          contextMessages,
+          (_token, fullText) => {
+            loading.textContent = fullText;
+            chatBox.scrollTop = chatBox.scrollHeight;
+          }
+        );
+        loading.textContent = answer;
+        const assistantMessage = { role: "assistant", content: answer };
+        messages.push(assistantMessage);
+        contextMessages.push(assistantMessage);
+        saveCurrentChat();
+        return;
+      }
+
       if (typeof window.swordgptGetTurnstileToken !== "function") {
         throw new Error("تعذر تشغيل التحقق الأمني. حدّث الصفحة وحاول مجددًا.");
       }
 
+      // Load the anti-bot challenge only for an explicitly selected cloud request.
+      if (typeof window.swordgptEnsureTurnstile === "function") {
+        await window.swordgptEnsureTurnstile();
+      }
       // احصل على رمز جديد لكل طلب؛ لا نعيد استخدام رمز Turnstile السابق.
       const turnstileToken = await window.swordgptGetTurnstileToken();
 

@@ -5,6 +5,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#000000">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon.svg">
   <title>SwordGPT</title>
   <link rel="stylesheet" href="/style.css">
 
@@ -73,10 +78,37 @@
         theme: "dark"
       });
     };
-  </script>
-  <script
-    src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onSwordGPTTurnstileLoad&render=explicit"
-    async defer>
+    window.swordgptTurnstileLoadPromise = null;
+    window.swordgptEnsureTurnstile = function () {
+      if (window.turnstile && window.swordgptWidgetId !== null) {
+        return Promise.resolve();
+      }
+      if (!window.swordgptTurnstileLoadPromise) {
+        window.swordgptTurnstileLoadPromise = new Promise(function (resolve, reject) {
+          const script = document.createElement("script");
+          script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+          script.async = true;
+          script.defer = true;
+          script.onload = function () {
+            try {
+              window.onSwordGPTTurnstileLoad();
+              if (window.swordgptWidgetId !== null) resolve();
+              else reject(new Error("تعذر تجهيز التحقق الأمني."));
+            } catch (error) {
+              reject(error);
+            }
+          };
+          script.onerror = function () {
+            reject(new Error("تعذر تحميل التحقق الأمني. تحقق من اتصال الإنترنت."));
+          };
+          document.head.appendChild(script);
+        }).catch(function (error) {
+          window.swordgptTurnstileLoadPromise = null;
+          throw error;
+        });
+      }
+      return window.swordgptTurnstileLoadPromise;
+    };
   </script>
 </head>
 <body>
@@ -114,11 +146,19 @@
         </div>
 
         <select id="model" aria-label="اختر النموذج">
-          <option value="auto" selected>✨ تلقائي — يختار الأنسب</option>
-          <option value="gemini">Google Gemini — متوازن</option>
-          <option value="groq">Groq GPT-OSS — سريع</option>
-          <option value="cloudflare">Cloudflare — احتياطي</option>
+          <option value="local" selected>🔒 محلي — على جهازك</option>
+          <option value="auto">تلقائي — مزوّدات سحابية</option>
+          <option value="gemini">Google Gemini — سحابي</option>
+          <option value="groq">Groq GPT-OSS — سحابي</option>
+          <option value="cloudflare">Cloudflare — سحابي احتياطي</option>
         </select>
+        <label class="local-model-label" for="local-model">حجم النموذج</label>
+        <select id="local-model" aria-label="حجم النموذج المحلي">
+          <option value="Qwen2.5-0.5B-Instruct-q4f16_1-MLC">خفيف — 0.5B (ذاكرة GPU ~0.95GB)</option>
+          <option value="Qwen2.5-1.5B-Instruct-q4f16_1-MLC" selected>متوازن — 1.5B (ذاكرة GPU ~1.6GB)</option>
+          <option value="Qwen2.5-3B-Instruct-q4f16_1-MLC">أقوى — 3B (ذاكرة GPU ~2.4GB)</option>
+        </select>
+        <span id="local-status" class="local-status" role="status" aria-live="polite">فحص دعم التشغيل المحلي...</span>
       </header>
 
       <section class="chat-area">
@@ -158,5 +198,6 @@
   </div>
 
   <script src="/app.js"></script>
+  <script type="module" src="/local-ai.js"></script>
 </body>
 </html>
