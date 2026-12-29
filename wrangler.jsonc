@@ -1,5 +1,6 @@
 
 
+
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "alhaysah-ai",
@@ -22,5 +23,12 @@
         "period": 60
       }
     }
-  ]
+  ],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true
+    }
+  }
 }
