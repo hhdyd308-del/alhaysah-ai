@@ -514,9 +514,9 @@ ${memory}
         stream: true
       });
 
-      const stream = result instanceof ReadableStream
+      const stream = result && typeof result.getReader === "function"
         ? result
-        : result?.response instanceof ReadableStream
+        : result?.response && typeof result.response.getReader === "function"
           ? result.response
           : null;
 
