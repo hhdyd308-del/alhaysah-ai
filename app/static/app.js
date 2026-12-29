@@ -416,7 +416,7 @@ if (chatForm && messageInput && chatBox) {
         if (!window.swordLocalAI) {
           throw new Error("محرك الذكاء الاصطناعي المحلي لم يجهز بعد. حدّث الصفحة وحاول مجددًا.");
         }
-        if (!window.swordLocalAI.isSupported()) {
+        if (!(await window.swordLocalAI.isSupported())) {
           throw new Error("جهازك أو متصفحك لا يدعم WebGPU للتشغيل المحلي. اختر الوضع السحابي أو استخدم جهازًا مدعومًا.");
         }
         loading.textContent = "جارٍ تجهيز النموذج المحلي لأول مرة...";
