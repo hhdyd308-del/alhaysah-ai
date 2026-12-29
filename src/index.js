@@ -1,6 +1,7 @@
 
 
 
+
 const DEFAULT_MODEL = "@cf/zai-org/glm-4.7-flash";
 const VISION_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const SUMMARY_MODEL = "@cf/zai-org/glm-4.7-flash";
@@ -148,7 +149,7 @@ async function verifyTurnstile(token, request, env) {
 
     return (
       result.success === true &&
-      result.hostname === "alhaysah-ai.hhdyd308.workers.dev"
+      result.hostname === "swordgpt.swordgpt.workers.dev"
     );
 
   } catch {
