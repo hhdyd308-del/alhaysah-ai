@@ -371,18 +371,6 @@ if (chatForm && messageInput && chatBox) {
       return;
     }
 
-    // يجب إكمال Turnstile قبل إرسال أي طلب.
-    const turnstileToken = window.swordgptToken;
-
-    if (!turnstileToken) {
-      alert("يرجى إكمال التحقق الأمني أولاً.");
-      document.querySelector("#turnstile-container")?.scrollIntoView({
-        behavior: "smooth",
-        block: "center"
-      });
-      return;
-    }
-
     const contextLengthBeforeRequest = contextMessages.length;
 
     const userMessage = {
@@ -412,6 +400,13 @@ if (chatForm && messageInput && chatBox) {
     const timeout = setTimeout(() => controller.abort(), 120000);
 
     try {
+      if (typeof window.swordgptGetTurnstileToken !== "function") {
+        throw new Error("تعذر تشغيل التحقق الأمني. حدّث الصفحة وحاول مجددًا.");
+      }
+
+      // احصل على رمز جديد لكل طلب؛ لا نعيد استخدام رمز Turnstile السابق.
+      const turnstileToken = await window.swordgptGetTurnstileToken();
+
       const requestMessages = contextMessages.map(item => ({
         role: item.role,
         content: item.content
