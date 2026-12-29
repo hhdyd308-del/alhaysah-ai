@@ -89,6 +89,11 @@ function getText(result) {
     result.result?.response,
     result.result?.generated_text,
     result.result?.output_text,
+    result.result?.text,
+    result.result?.content,
+    result.result?.choices?.[0]?.message?.content,
+    result.result?.output?.[0]?.content,
+    result.content,
     result.choices?.[0]?.message?.content,
     result.choices?.[0]?.text,
     result.output?.[0]?.content?.[0]?.text
