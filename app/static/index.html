@@ -78,10 +78,37 @@
         theme: "dark"
       });
     };
-  </script>
-  <script
-    src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onSwordGPTTurnstileLoad&render=explicit"
-    async defer>
+    window.swordgptTurnstileLoadPromise = null;
+    window.swordgptEnsureTurnstile = function () {
+      if (window.turnstile && window.swordgptWidgetId !== null) {
+        return Promise.resolve();
+      }
+      if (!window.swordgptTurnstileLoadPromise) {
+        window.swordgptTurnstileLoadPromise = new Promise(function (resolve, reject) {
+          const script = document.createElement("script");
+          script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+          script.async = true;
+          script.defer = true;
+          script.onload = function () {
+            try {
+              window.onSwordGPTTurnstileLoad();
+              if (window.swordgptWidgetId !== null) resolve();
+              else reject(new Error("تعذر تجهيز التحقق الأمني."));
+            } catch (error) {
+              reject(error);
+            }
+          };
+          script.onerror = function () {
+            reject(new Error("تعذر تحميل التحقق الأمني. تحقق من اتصال الإنترنت."));
+          };
+          document.head.appendChild(script);
+        }).catch(function (error) {
+          window.swordgptTurnstileLoadPromise = null;
+          throw error;
+        });
+      }
+      return window.swordgptTurnstileLoadPromise;
+    };
   </script>
 </head>
 <body>
