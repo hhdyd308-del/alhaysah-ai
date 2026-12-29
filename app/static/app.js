@@ -472,13 +472,32 @@ if (chatForm && messageInput && chatBox) {
           throw new Error(event.error || "انقطع الاتصال أثناء توليد الرد.");
         }
 
+        // Support both Workers AI response chunks and OpenAI-compatible
+        // chat-completion streaming chunks.
+        const contentValue =
+          event.choices?.[0]?.delta?.content ??
+          event.choices?.[0]?.message?.content ??
+          event.choices?.[0]?.text ??
+          event.delta?.content ??
+          event.result?.choices?.[0]?.delta?.content ??
+          event.result?.choices?.[0]?.message?.content ??
+          event.result?.choices?.[0]?.text;
+
+        const contentText = Array.isArray(contentValue)
+          ? contentValue.map(part =>
+              typeof part === "string" ? part :
+              typeof part?.text === "string" ? part.text : ""
+            ).join("")
+          : typeof contentValue === "string" ? contentValue : "";
+
         const token =
           typeof event.response === "string" ? event.response :
           typeof event.token === "string" ? event.token :
           typeof event.text === "string" ? event.text :
           typeof event.result?.response === "string" ? event.result.response :
-          typeof event.delta?.content === "string" ? event.delta.content :
-          "";
+          typeof event.output_text === "string" ? event.output_text :
+          typeof event.generated_text === "string" ? event.generated_text :
+          contentText;
 
         if (token) {
           answer += token;
