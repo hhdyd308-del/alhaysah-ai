@@ -2,13 +2,14 @@
 
 
 
+
 const DEFAULT_MODEL = "@cf/zai-org/glm-4.7-flash";
-const VISION_MODEL = "@cf/google/gemma-4-26b-a4b-it";
+const VISION_MODEL = "@cf/google/gemma-4-26b-a4-it";
 const SUMMARY_MODEL = "@cf/zai-org/glm-4.7-flash";
 
 const ALLOWED_MODELS = [
   "@cf/qwen/qwen3.8-27b",
-  "@cf/google/gemma-4-26b-a4b-it",
+  "@cf/google/gemma-4-26b-a4-it",
   "@cf/zai-org/glm-4.7-flash"
 ];
 
@@ -110,15 +111,19 @@ async function applyRateLimit(request, env) {
   return result.success;
 }
 
-// Cloudflare Turnstile verification
+// Cloudflare Turnstile verification with safe diagnostics
 async function verifyTurnstile(token, request, env) {
-  if (!env.TURNSTILE_SECRET_KEY) return false;
+  if (!env.TURNSTILE_SECRET_KEY) {
+    console.error("Turnstile: secret key is missing");
+    return false;
+  }
 
   if (
     typeof token !== "string" ||
     !token ||
     token.length > 2048
   ) {
+    console.error("Turnstile: token is missing or invalid");
     return false;
   }
 
@@ -143,16 +148,32 @@ async function verifyTurnstile(token, request, env) {
       }
     );
 
-    if (!response.ok) return false;
+    if (!response.ok) {
+      console.error("Turnstile HTTP error:", response.status);
+      return false;
+    }
 
     const result = await response.json();
 
-    return (
-      result.success === true &&
-      result.hostname === "swordgpt.swordgpt.workers.dev"
-    );
+    if (!result.success) {
+      console.error("Turnstile rejected:", {
+        errorCodes: result["error-codes"] || []
+      });
+      return false;
+    }
 
-  } catch {
+    if (result.hostname !== "swordgpt.swordgpt.workers.dev") {
+      console.error("Turnstile hostname mismatch:", {
+        hostname: result.hostname
+      });
+      return false;
+    }
+
+    console.log("Turnstile verification successful");
+    return true;
+
+  } catch (error) {
+    console.error("Turnstile request failed:", error.name);
     return false;
   } finally {
     clearTimeout(timeout);
