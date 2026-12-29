@@ -501,7 +501,7 @@ if (chatForm && messageInput && chatBox) {
         const { value, done } = await reader.read();
         if (done) break;
         streamBuffer += decoder.decode(value, { stream: true });
-        const lines = streamBuffer.split(/\\r?\\n/);
+        const lines = streamBuffer.split(/\r?\n/);
         streamBuffer = lines.pop() || "";
         for (const line of lines) processStreamLine(line);
       }
