@@ -1,4 +1,5 @@
 
+
 const chatForm = document.querySelector("#chat");
 const messageInput = document.querySelector("#message");
 const chatBox = document.querySelector("#conversation");
@@ -59,6 +60,22 @@ function setBusy(busy) {
   if (imageInput) imageInput.disabled = busy;
 
   chatForm?.setAttribute("aria-busy", String(busy));
+}
+
+function resetTurnstile() {
+  window.swordgptToken = null;
+
+  if (
+    window.turnstile &&
+    window.swordgptWidgetId !== null &&
+    window.swordgptWidgetId !== undefined
+  ) {
+    try {
+      window.turnstile.reset(window.swordgptWidgetId);
+    } catch (error) {
+      console.error("Turnstile reset error:", error);
+    }
+  }
 }
 
 function cleanStoredMessages(items) {
@@ -354,8 +371,18 @@ if (chatForm && messageInput && chatBox) {
       return;
     }
 
-    // نحفظ طول السياق قبل إضافة الرسالة الجديدة.
-    // إذا فشل الطلب نرجع السياق إلى هذه النقطة.
+    // يجب إكمال Turnstile قبل إرسال أي طلب.
+    const turnstileToken = window.swordgptToken;
+
+    if (!turnstileToken) {
+      alert("يرجى إكمال التحقق الأمني أولاً.");
+      document.querySelector("#turnstile-container")?.scrollIntoView({
+        behavior: "smooth",
+        block: "center"
+      });
+      return;
+    }
+
     const contextLengthBeforeRequest = contextMessages.length;
 
     const userMessage = {
@@ -400,7 +427,8 @@ if (chatForm && messageInput && chatBox) {
           messages: requestMessages,
           imageData,
           memory: currentMemory,
-          model: modelSelect?.value || "@cf/zai-org/glm-4.7-flash"
+          model: modelSelect?.value || "@cf/zai-org/glm-4.7-flash",
+          turnstileToken
         })
       });
 
@@ -449,8 +477,6 @@ if (chatForm && messageInput && chatBox) {
       saveCurrentChat();
 
     } catch (error) {
-      // إصلاح المشكلة: لا نحتفظ برسالة الطلب الفاشل في سياق النموذج.
-      // تبقى الرسالة ظاهرة في سجل المحادثة، لكن لا يعاد إرسالها تلقائيًا.
       contextMessages = contextMessages.slice(0, contextLengthBeforeRequest);
 
       loading.textContent = error.name === "AbortError"
@@ -462,6 +488,10 @@ if (chatForm && messageInput && chatBox) {
 
     } finally {
       clearTimeout(timeout);
+
+      // رمز Turnstile يستخدم مرة واحدة فقط؛ نطلب رمزًا جديدًا للمحاولة التالية.
+      resetTurnstile();
+
       setBusy(false);
       renderSavedChats();
       chatBox.scrollTop = chatBox.scrollHeight;
