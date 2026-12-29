@@ -52,16 +52,30 @@ window.swordLocalAI = {
   status: () => statusText,
   async reply(messages, onToken) {
     const activeEngine = await loadEngine();
+    // The model has a 4K context window. Keep a bounded recent window so
+    // long-running chats (including 1,000+ turns) do not overflow it.
+    const recentMessages = [];
+    let remainingChars = 3600;
+    for (let index = messages.length - 1; index >= 0 && recentMessages.length < 8; index -= 1) {
+      const item = messages[index];
+      if (!item || !["user", "assistant"].includes(item.role)) continue;
+      const content = String(item.content || "");
+      if (!content) continue;
+      const clipped = content.length > remainingChars
+        ? content.slice(-remainingChars)
+        : content;
+      recentMessages.unshift({ role: item.role, content: clipped });
+      remainingChars -= clipped.length;
+      if (remainingChars <= 0) break;
+    }
+
     const stream = await activeEngine.chat.completions.create({
       messages: [
         {
           role: "system",
-          content: "أنت SwordGPT، مساعد عربي مفيد وواضح. أجب بلغة المستخدم وبشكل مباشر وعملي. لا ترفض الأسئلة المشروعة لمجرد حساسيتها، ولا تخترع معلومات. لا تقدم تعليمات تشغيلية لإيذاء الآخرين أو اختراق غير مصرح به."
+          content: "أنت SwordGPT، مساعد عربي مفيد وواضح. أجب بلغة المستخدم وبشكل مباشر وعملي. لا ترفض الأسئلة المشروعة لمجرد حساسيتها، ولا تخترع معلومات. لا تقدم تعليمات تشغيلية لإيذاء الآخرين أو اختراق غير مصرح به. قد لا ترى إلا أحدث الرسائل من المحادثة."
         },
-        ...messages.map((item) => ({
-          role: item.role,
-          content: item.content
-        }))
+        ...recentMessages
       ],
       temperature: 0.7,
       max_tokens: 512,
