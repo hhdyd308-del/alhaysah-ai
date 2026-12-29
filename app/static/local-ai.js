@@ -5,7 +5,15 @@ const MODEL_OPTIONS = {
   "Qwen2.5-3B-Instruct-q4f16_1-MLC": { label: "أقوى 3B", memory: "قرابة 2.4 GB" }
 };
 const DEFAULT_MODEL = "Qwen2.5-1.5B-Instruct-q4f16_1-MLC";
-let selectedModel = DEFAULT_MODEL;
+const MODEL_STORAGE_KEY = "swordgpt_local_model";
+let selectedModel = (() => {
+  try {
+    const saved = localStorage.getItem(MODEL_STORAGE_KEY);
+    return Object.prototype.hasOwnProperty.call(MODEL_OPTIONS, saved) ? saved : DEFAULT_MODEL;
+  } catch {
+    return DEFAULT_MODEL;
+  }
+})();
 let enginePromise = null;
 let engine = null;
 let statusText = "جاهز للتشغيل المحلي";
@@ -61,6 +69,11 @@ async function setModel(modelId) {
   }
   if (modelId === selectedModel) return;
   selectedModel = modelId;
+  try {
+    localStorage.setItem(MODEL_STORAGE_KEY, selectedModel);
+  } catch (error) {
+    console.warn("Could not persist local model selection:", error);
+  }
   const previousEngine = engine;
   engine = null;
   enginePromise = null;
