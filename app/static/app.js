@@ -427,39 +427,62 @@ if (chatForm && messageInput && chatBox) {
         })
       });
 
-      let data;
-
-      try {
-        data = await response.json();
-      } catch {
-        throw new Error("تعذر قراءة رد الخادم.");
-      }
-
       if (!response.ok) {
+        let errorData = {};
+        try { errorData = await response.json(); } catch {}
         throw new Error(
-          typeof data.error === "string"
-            ? data.error
+          typeof errorData.error === "string"
+            ? errorData.error
             : "حدث خطأ أثناء الاتصال بالنموذج."
         );
       }
 
-      const answer = typeof data.response === "string"
-        ? data.response.trim()
-        : "";
+      if (!response.body) {
+        throw new Error("المتصفح لا يدعم استقبال الرد المتدفق.");
+      }
 
-      if (!answer) {
+      let answer = "";
+      let streamBuffer = "";
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+
+      const handleStreamEvent = eventText => {
+        const dataLine = eventText.split("\\n").find(line => line.startsWith("data:"));
+        if (!dataLine) return;
+        let event;
+        try { event = JSON.parse(dataLine.slice(5).trim()); } catch { return; }
+
+        if (event.type === "start") {
+          if (typeof event.memory === "string") {
+            currentMemory = event.memory.slice(0, MAX_MEMORY_CHARS);
+          }
+          if (event.contextReset === true) {
+            contextMessages = requestMessages.slice(-6);
+          }
+        } else if (event.type === "delta" && typeof event.text === "string") {
+          answer += event.text;
+          loading.textContent = answer;
+          chatBox.scrollTop = chatBox.scrollHeight;
+        } else if (event.type === "error") {
+          throw new Error(event.error || "انقطع الاتصال أثناء توليد الرد.");
+        }
+      };
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        streamBuffer += decoder.decode(value, { stream: true });
+        const events = streamBuffer.split(/\\r?\\n\\r?\\n/);
+        streamBuffer = events.pop() || "";
+        for (const eventText of events) handleStreamEvent(eventText);
+      }
+
+      streamBuffer += decoder.decode();
+      if (streamBuffer.trim()) handleStreamEvent(streamBuffer);
+
+      if (!answer.trim()) {
         throw new Error("لم يصل نص الرد من النموذج.");
       }
-
-      if (typeof data.memory === "string") {
-        currentMemory = data.memory.slice(0, MAX_MEMORY_CHARS);
-      }
-
-      if (data.contextReset === true) {
-        contextMessages = requestMessages.slice(-6);
-      }
-
-      loading.textContent = answer;
 
       const assistantMessage = {
         role: "assistant",
@@ -468,7 +491,6 @@ if (chatForm && messageInput && chatBox) {
 
       messages.push(assistantMessage);
       contextMessages.push(assistantMessage);
-
       saveCurrentChat();
 
     } catch (error) {
