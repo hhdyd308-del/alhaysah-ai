@@ -529,7 +529,17 @@ ${memory}
       break;
     } catch (error) {
       lastModelError = error;
-      console.error("AI streaming request failed:", candidate, error?.name || "Error");
+      // Log the provider's diagnostic message so capacity, permission,
+      // invalid-input, and model errors can be distinguished safely.
+      console.error("AI streaming request failed:", {
+        model: candidate,
+        name: error?.name || "Error",
+        message: typeof error?.message === "string"
+          ? error.message.slice(0, 1200)
+          : "No provider error message",
+        code: error?.code ?? null,
+        status: error?.status ?? error?.statusCode ?? null
+      });
     }
   }
 
