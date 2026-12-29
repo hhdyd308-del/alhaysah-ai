@@ -125,6 +125,12 @@
           <option value="groq">Groq GPT-OSS — سحابي</option>
           <option value="cloudflare">Cloudflare — سحابي احتياطي</option>
         </select>
+        <label class="local-model-label" for="local-model">حجم النموذج</label>
+        <select id="local-model" aria-label="حجم النموذج المحلي">
+          <option value="Qwen2.5-0.5B-Instruct-q4f16_1-MLC">خفيف — 0.5B (حوالي 1 GB)</option>
+          <option value="Qwen2.5-1.5B-Instruct-q4f16_1-MLC" selected>متوازن — 1.5B (حوالي 1.6 GB)</option>
+          <option value="Qwen2.5-3B-Instruct-q4f16_1-MLC">أقوى — 3B (حوالي 2.4 GB)</option>
+        </select>
         <span id="local-status" class="local-status" role="status" aria-live="polite">فحص دعم التشغيل المحلي...</span>
       </header>
 
