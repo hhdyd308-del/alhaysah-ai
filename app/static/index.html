@@ -1,7 +1,4 @@
 
-
-
-
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -10,6 +7,34 @@
   <meta name="theme-color" content="#000000">
   <title>SwordGPT</title>
   <link rel="stylesheet" href="/style.css">
+
+  <script>
+    window.swordgptToken = null;
+    window.swordgptWidgetId = null;
+
+    window.onSwordGPTTurnstileLoad = function () {
+      const container = document.getElementById("turnstile-container");
+      if (!container || !window.turnstile) return;
+
+      window.swordgptWidgetId = window.turnstile.render(container, {
+        sitekey: "0x4AAAAAAHGn_-UrRH9S6E98",
+        callback: function (token) {
+          window.swordgptToken = token;
+        },
+        "expired-callback": function () {
+          window.swordgptToken = null;
+        },
+        "error-callback": function () {
+          window.swordgptToken = null;
+        },
+        theme: "dark"
+      });
+    };
+  </script>
+  <script
+    src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onSwordGPTTurnstileLoad&render=explicit"
+    async defer>
+  </script>
 </head>
 <body>
   <div class="app-layout">
@@ -81,6 +106,8 @@
             <button id="send" type="submit"
               aria-label="إرسال">↑</button>
           </form>
+
+          <div id="turnstile-container"></div>
           <p class="hint">قد تكون إجابات الذكاء الاصطناعي غير دقيقة أحيانًا.</p>
         </div>
       </section>
