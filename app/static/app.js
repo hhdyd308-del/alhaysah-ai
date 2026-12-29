@@ -474,6 +474,10 @@ if (chatForm && messageInput && chatBox) {
 
         // Support both Workers AI response chunks and OpenAI-compatible
         // chat-completion streaming chunks.
+        const geminiParts = event.candidates?.[0]?.content?.parts;
+        const geminiText = Array.isArray(geminiParts)
+          ? geminiParts.map(part => typeof part?.text === "string" ? part.text : "").join("")
+          : "";
         const contentValue =
           event.choices?.[0]?.delta?.content ??
           event.choices?.[0]?.message?.content ??
@@ -481,7 +485,8 @@ if (chatForm && messageInput && chatBox) {
           event.delta?.content ??
           event.result?.choices?.[0]?.delta?.content ??
           event.result?.choices?.[0]?.message?.content ??
-          event.result?.choices?.[0]?.text;
+          event.result?.choices?.[0]?.text ??
+          geminiText;
 
         const contentText = Array.isArray(contentValue)
           ? contentValue.map(part =>
