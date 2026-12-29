@@ -1,0 +1,37 @@
+name: Validate SwordGPT
+
+on:
+  push:
+    branches:
+      - local-first-foundation
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: JavaScript and configuration checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check JavaScript syntax
+        run: |
+          node --check src/index.js
+          node --check app/static/app.js
+          node --check app/static/local-ai.js
+          node --check app/static/sw.js
+
+      - name: Validate JSON configuration
+        run: |
+          node -e "JSON.parse(require('node:fs').readFileSync('app/static/manifest.webmanifest', 'utf8'))"
+          node -e "JSON.parse(require('node:fs').readFileSync('wrangler.jsonc', 'utf8'))"

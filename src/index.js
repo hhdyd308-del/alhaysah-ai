@@ -240,7 +240,7 @@ async function startGeminiStream(env, systemContent, conversation, imageData) {
   const contents = conversation.map((item, index) => {
     const parts = [{ text: item.content || (index === conversation.length - 1 && imageData ? "حلّل هذه الصورة." : "") }];
     if (index === conversation.length - 1 && imageData) {
-      const match = imageData.match(/^data:(image\\/(?:jpeg|png|webp));base64,(.+)$/);
+      const match = imageData.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/);
       if (!match) throw new Error("Invalid image data");
       parts.push({ inlineData: { mimeType: match[1], data: match[2] } });
     }
