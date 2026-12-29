@@ -446,17 +446,17 @@ if (chatForm && messageInput && chatBox) {
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
 
-      const handleStreamEvent = eventText => {
-        const dataLines = eventText.split("\n")
-          .filter(line => line.startsWith("data:"))
-          .map(line => line.slice(5).trimStart());
-        if (!dataLines.length) return;
-
-        const raw = dataLines.join("\n").trim();
+      const handleStreamData = rawData => {
+        const raw = rawData.trim();
         if (!raw || raw === "[DONE]") return;
 
         let event;
-        try { event = JSON.parse(raw); } catch { return; }
+        try {
+          event = JSON.parse(raw);
+        } catch {
+          // Ignore non-JSON SSE comments/metadata; never display protocol text.
+          return;
+        }
 
         if (event.type === "start") {
           if (typeof event.memory === "string") {
@@ -472,14 +472,13 @@ if (chatForm && messageInput && chatBox) {
           throw new Error(event.error || "انقطع الاتصال أثناء توليد الرد.");
         }
 
-        // Workers AI native SSE payload: { "response": "token" }
-        const token = typeof event.response === "string"
-          ? event.response
-          : typeof event.token === "string"
-            ? event.token
-            : typeof event.text === "string"
-              ? event.text
-              : "";
+        const token =
+          typeof event.response === "string" ? event.response :
+          typeof event.token === "string" ? event.token :
+          typeof event.text === "string" ? event.text :
+          typeof event.result?.response === "string" ? event.result.response :
+          typeof event.delta?.content === "string" ? event.delta.content :
+          "";
 
         if (token) {
           answer += token;
@@ -487,17 +486,28 @@ if (chatForm && messageInput && chatBox) {
           chatBox.scrollTop = chatBox.scrollHeight;
         }
       };
+
+      // Parse SSE data lines as soon as each line arrives. This works even
+      // when the server/proxy splits events differently across network chunks.
+      const processStreamLine = line => {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith(":")) return;
+        if (trimmed.startsWith("data:")) {
+          handleStreamData(trimmed.slice(5));
+        }
+      };
+
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
         streamBuffer += decoder.decode(value, { stream: true });
-        const events = streamBuffer.split(/\r?\n\r?\n/);
-        streamBuffer = events.pop() || "";
-        for (const eventText of events) handleStreamEvent(eventText);
+        const lines = streamBuffer.split(/\\r?\\n/);
+        streamBuffer = lines.pop() || "";
+        for (const line of lines) processStreamLine(line);
       }
 
       streamBuffer += decoder.decode();
-      if (streamBuffer.trim()) handleStreamEvent(streamBuffer);
+      if (streamBuffer.trim()) processStreamLine(streamBuffer);
 
       if (!answer.trim()) {
         throw new Error("لم يصل نص الرد من النموذج.");
