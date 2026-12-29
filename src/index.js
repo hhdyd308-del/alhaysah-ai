@@ -549,7 +549,7 @@ ${memory}
       try {
         // Send app metadata first, then forward Cloudflare's native SSE frames.
         controller.enqueue(encoder.encode(
-          `data: ${JSON.stringify({ type: "start", model: activeModel, memory, contextReset })}\\n\\n`
+          `data: ${JSON.stringify({ type: "start", model: activeModel, memory, contextReset })}\n\n`
         ));
 
         while (true) {
@@ -564,7 +564,7 @@ ${memory}
         console.error("AI stream forwarding failed:", error?.name || "Error");
         try {
           controller.enqueue(encoder.encode(
-            `data: ${JSON.stringify({ type: "error", error: "انقطع الاتصال أثناء توليد الرد. حاول مرة أخرى." })}\\n\\n`
+            `data: ${JSON.stringify({ type: "error", error: "انقطع الاتصال أثناء توليد الرد. حاول مرة أخرى." })}\n\n`
           ));
           controller.close();
         } catch {}
