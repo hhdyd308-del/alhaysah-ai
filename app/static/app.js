@@ -447,12 +447,12 @@ if (chatForm && messageInput && chatBox) {
       const decoder = new TextDecoder();
 
       const handleStreamEvent = eventText => {
-        const dataLines = eventText.split("\\n")
+        const dataLines = eventText.split("\n")
           .filter(line => line.startsWith("data:"))
           .map(line => line.slice(5).trimStart());
         if (!dataLines.length) return;
 
-        const raw = dataLines.join("\\n").trim();
+        const raw = dataLines.join("\n").trim();
         if (!raw || raw === "[DONE]") return;
 
         let event;
