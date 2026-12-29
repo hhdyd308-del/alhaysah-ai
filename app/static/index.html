@@ -11,6 +11,38 @@
   <script>
     window.swordgptToken = null;
     window.swordgptWidgetId = null;
+    window.swordgptTokenResolver = null;
+
+    window.swordgptGetTurnstileToken = function () {
+      return new Promise(function (resolve, reject) {
+        if (!window.turnstile || window.swordgptWidgetId === null) {
+          reject(new Error("التحقق الأمني غير جاهز. حدّث الصفحة وحاول مجددًا."));
+          return;
+        }
+
+        let settled = false;
+        const timer = setTimeout(function () {
+          finish(null, new Error("انتهت مهلة التحقق الأمني. حاول الإرسال مرة أخرى."));
+        }, 30000);
+
+        function finish(token, error) {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          window.swordgptTokenResolver = null;
+          if (error) reject(error);
+          else resolve(token);
+        }
+
+        window.swordgptTokenResolver = finish;
+
+        try {
+          window.turnstile.execute(window.swordgptWidgetId);
+        } catch (error) {
+          finish(null, new Error("تعذر تشغيل التحقق الأمني. حاول مرة أخرى."));
+        }
+      });
+    };
 
     window.onSwordGPTTurnstileLoad = function () {
       const container = document.getElementById("turnstile-container");
@@ -18,14 +50,25 @@
 
       window.swordgptWidgetId = window.turnstile.render(container, {
         sitekey: "0x4AAAAAAHGn_-UrRH9S6E98",
+        execution: "execute",
+        appearance: "interaction-only",
         callback: function (token) {
           window.swordgptToken = token;
+          if (typeof window.swordgptTokenResolver === "function") {
+            window.swordgptTokenResolver(token, null);
+          }
         },
         "expired-callback": function () {
           window.swordgptToken = null;
+          if (typeof window.swordgptTokenResolver === "function") {
+            window.swordgptTokenResolver(null, new Error("انتهت صلاحية التحقق الأمني. حاول مرة أخرى."));
+          }
         },
         "error-callback": function () {
           window.swordgptToken = null;
+          if (typeof window.swordgptTokenResolver === "function") {
+            window.swordgptTokenResolver(null, new Error("تعذر إكمال التحقق الأمني. حاول مرة أخرى."));
+          }
         },
         theme: "dark"
       });
