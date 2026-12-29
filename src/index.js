@@ -498,112 +498,84 @@ ${memory}
     ...conversation
   ];
 
-  // Stream tokens to the browser as soon as Workers AI produces them.
+  // Workers AI emits Server-Sent Events when stream:true.
+  // Forward those bytes directly; do not parse and re-encode model tokens here.
   const fallbackModels = imageData ? VISION_MODELS : ALLOWED_MODELS;
   const modelsToTry = [model, ...fallbackModels.filter(candidate => candidate !== model)];
-  let streamResult = null;
+  let upstream = null;
   let activeModel = model;
   let lastModelError = null;
 
   for (const candidate of modelsToTry) {
     try {
-      streamResult = await env.AI.run(candidate, {
+      const result = await env.AI.run(candidate, {
         messages: modelMessages,
         max_tokens: MAX_OUTPUT_TOKENS,
         stream: true
       });
-      if (streamResult && typeof streamResult.getReader === "function") {
-        activeModel = candidate;
-        break;
+
+      const stream = result instanceof ReadableStream
+        ? result
+        : result?.response instanceof ReadableStream
+          ? result.response
+          : null;
+
+      if (!stream) {
+        throw new Error("Workers AI did not return a ReadableStream");
       }
-      throw new Error("Model did not return a readable stream");
+
+      upstream = stream;
+      activeModel = candidate;
+      break;
     } catch (error) {
       lastModelError = error;
       console.error("AI streaming request failed:", candidate, error?.name || "Error");
     }
   }
 
-  if (!streamResult || typeof streamResult.getReader !== "function") {
+  if (!upstream) {
     return json({
       error: lastModelError
         ? "تعذر تشغيل نماذج الذكاء الاصطناعي حاليًا. حاول مرة أخرى."
-        : "النموذج لم يُرجع تدفقًا قابلًا للقراءة."
+        : "تعذر بدء بث الرد من النموذج."
     }, 502);
   }
 
   const encoder = new TextEncoder();
-  const upstreamReader = streamResult.getReader();
-
-  const sendEvent = (controller, payload) => {
-    controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
-  };
-
+  const reader = upstream.getReader();
   const stream = new ReadableStream({
     async start(controller) {
-      let buffer = "";
-      const decoder = new TextDecoder();
-      let finished = false;
-
-      sendEvent(controller, {
-        type: "start",
-        model: activeModel,
-        memory,
-        contextReset
-      });
-
-      const processEvent = (eventText) => {
-        const dataLines = eventText.split("\n")
-          .filter(line => line.startsWith("data:"))
-          .map(line => line.slice(5).trimStart());
-        if (!dataLines.length) return;
-
-        const data = dataLines.join("\n").trim();
-        if (!data || data === "[DONE]") return;
-
-        try {
-          const parsed = JSON.parse(data);
-          const token =
-            typeof parsed.response === "string" ? parsed.response :
-            typeof parsed.token === "string" ? parsed.token :
-            typeof parsed.text === "string" ? parsed.text :
-            typeof parsed.result?.response === "string" ? parsed.result.response :
-            "";
-          if (token) sendEvent(controller, { type: "delta", text: token });
-        } catch {
-          sendEvent(controller, { type: "delta", text: data });
-        }
-      };
-
+      let completed = false;
       try {
+        // Send app metadata first, then forward Cloudflare's native SSE frames.
+        controller.enqueue(encoder.encode(
+          `data: ${JSON.stringify({ type: "start", model: activeModel, memory, contextReset })}\\n\\n`
+        ));
+
         while (true) {
-          const { value, done } = await upstreamReader.read();
+          const { value, done } = await reader.read();
           if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const events = buffer.split(/\r?\n\r?\n/);
-          buffer = events.pop() || "";
-          for (const eventText of events) processEvent(eventText);
+          if (value) controller.enqueue(value);
         }
 
-        buffer += decoder.decode();
-        if (buffer.trim()) processEvent(buffer);
-        finished = true;
-        sendEvent(controller, { type: "done" });
+        completed = true;
         controller.close();
       } catch (error) {
-        console.error("AI stream read failed:", error?.name || "Error");
-        sendEvent(controller, {
-          type: "error",
-          error: "انقطع الاتصال أثناء توليد الرد. حاول مرة أخرى."
-        });
-        controller.close();
+        console.error("AI stream forwarding failed:", error?.name || "Error");
+        try {
+          controller.enqueue(encoder.encode(
+            `data: ${JSON.stringify({ type: "error", error: "انقطع الاتصال أثناء توليد الرد. حاول مرة أخرى." })}\\n\\n`
+          ));
+          controller.close();
+        } catch {}
       } finally {
-        if (!finished) {
-          try { await upstreamReader.cancel(); } catch {}
+        if (!completed) {
+          try { await reader.cancel(); } catch {}
         }
       }
     },
     cancel() {
-      upstreamReader.cancel().catch(() => {});
+      reader.cancel().catch(() => {});
     }
   });
 
@@ -611,7 +583,6 @@ ${memory}
     headers: {
       "Content-Type": "text/event-stream; charset=utf-8",
       "Cache-Control": "no-cache, no-transform",
-      "Connection": "keep-alive",
       "X-Accel-Buffering": "no"
     }
   });
