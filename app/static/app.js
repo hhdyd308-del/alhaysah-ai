@@ -4,6 +4,7 @@ const chatForm = document.querySelector("#chat");
 const messageInput = document.querySelector("#message");
 const chatBox = document.querySelector("#conversation");
 const modelSelect = document.querySelector("#model");
+const localModelSelect = document.querySelector("#local-model");
 const newChatButton = document.querySelector("#new-chat");
 const sendButton = document.querySelector("#send");
 const menuToggle = document.querySelector("#menu-toggle");
@@ -65,6 +66,7 @@ function setBusy(busy) {
   if (messageInput) messageInput.disabled = busy;
   if (attachImageButton) attachImageButton.disabled = busy;
   if (modelSelect) modelSelect.disabled = busy;
+  if (localModelSelect) localModelSelect.disabled = busy;
   if (imageInput) imageInput.disabled = busy;
 
   chatForm?.setAttribute("aria-busy", String(busy));
