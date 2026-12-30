@@ -280,6 +280,33 @@ async function startGroqStream(env, systemContent, conversation) {
   return response.body;
 }
 
+async function startUncensoredStream(env, systemContent, conversation) {
+  if (!env.UNCENSORED_API_KEY) throw new Error("UncensoredAI API key is not configured");
+  const response = await fetch("https://uncensoredai.gg/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Authorization": "Bearer " + env.UNCENSORED_API_KEY,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      model: "uncensored",
+      messages: [
+        { role: "system", content: systemContent },
+        ...conversation.map(item => ({ role: item.role, content: item.content }))
+      ],
+      max_tokens: MAX_OUTPUT_TOKENS,
+      temperature: 0.7,
+      stream: true
+    })
+  });
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 700);
+    throw new Error("UncensoredAI HTTP " + response.status + ": " + detail);
+  }
+  if (!response.body) throw new Error("UncensoredAI returned no stream");
+  return response.body;
+}
+
 async function startCloudflareStream(env, systemContent, conversation, imageData) {
   if (!env.AI) throw new Error("Cloudflare Workers AI binding is missing");
   const messages = conversation.map(item => ({ role: item.role, content: item.content }));
@@ -418,7 +445,7 @@ async function handleChat(request, env) {
   }
 
   const requestedModel = typeof body.model === "string" ? body.model : AUTO_MODEL;
-  const selectedProvider = ["gemini", "groq", "cloudflare"].includes(requestedModel) ? requestedModel : "auto";
+  const selectedProvider = ["gemini", "groq", "cloudflare", "uncensored"].includes(requestedModel) ? requestedModel : "auto";
 
   let memory = cleanMemory(body.memory);
   let contextReset = false;
@@ -467,18 +494,24 @@ ${memory}
 
   const providerOrder = selectedProvider === "auto"
     ? (imageData ? ["gemini", "cloudflare"] : ["gemini", "groq", "cloudflare"])
-    : selectedProvider === "gemini"
-      ? ["gemini", "groq", "cloudflare"]
-      : selectedProvider === "groq"
-        ? (imageData ? ["gemini", "cloudflare"] : ["groq", "gemini", "cloudflare"])
-        : ["cloudflare", "gemini", "groq"];
+    : selectedProvider === "uncensored"
+      ? (imageData ? ["gemini", "cloudflare"] : ["uncensored", "gemini", "groq", "cloudflare"])
+      : selectedProvider === "gemini"
+        ? ["gemini", "groq", "cloudflare"]
+        : selectedProvider === "groq"
+          ? (imageData ? ["gemini", "cloudflare"] : ["groq", "gemini", "cloudflare"])
+          : ["cloudflare", "gemini", "groq"];
 
   let upstream = null;
   let activeModel = "";
   let lastModelError = null;
   for (const provider of providerOrder) {
     try {
-      if (provider === "gemini") {
+      if (provider === "uncensored") {
+        if (imageData) continue;
+        upstream = await startUncensoredStream(env, systemContent, conversation);
+        activeModel = "UncensoredAI — uncensored";
+      } else if (provider === "gemini") {
         upstream = await startGeminiStream(env, systemContent, conversation, imageData);
         activeModel = "Google Gemini 2.5 Flash";
       } else if (provider === "groq") {
@@ -503,7 +536,8 @@ ${memory}
   if (!upstream) {
     const missingKeys = [
       !env.GEMINI_API_KEY && "GEMINI_API_KEY",
-      !env.GROQ_API_KEY && "GROQ_API_KEY"
+      !env.GROQ_API_KEY && "GROQ_API_KEY",
+      !env.UNCENSORED_API_KEY && "UNCENSORED_API_KEY"
     ].filter(Boolean);
     return json({
       error: missingKeys.length
